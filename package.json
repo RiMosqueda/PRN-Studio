@@ -1,0 +1,48 @@
+{
+  "name": "prn-viewer",
+  "version": "1.0.0",
+  "description": "Visor de tickets PRN (ESC/POS) para Bixolon SRP-350plusIII",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test.js",
+    "dist": "electron-builder --mac --x64"
+  },
+  "dependencies": {
+    "jsbarcode": "^3.12.3",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "usuario",
+  "build": {
+    "appId": "local.prnviewer",
+    "productName": "Visor PRN",
+    "files": [
+      "main.js",
+      "index.html",
+      "renderer.js",
+      "escpos.js",
+      "preload.js"
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.utilities",
+      "identity": null
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "fileAssociations": [
+      {
+        "ext": "prn",
+        "name": "Ticket PRN",
+        "role": "Viewer"
+      }
+    ]
+  }
+}

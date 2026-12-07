@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+<title>Visor PRN</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px -apple-system, system-ui, sans-serif; display: flex; height: 100vh; background: #3a3d42; color: #222; }
+  aside { width: 270px; flex: none; background: #f4f4f5; padding: 14px; overflow-y: auto; border-right: 1px solid #ccc; }
+  h1 { font-size: 15px; margin: 0 0 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; color: #666; margin: 18px 0 6px; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+  input[type=number] { width: 80px; } select { max-width: 150px; }
+  button { width: 100%; padding: 7px; margin: 4px 0; cursor: pointer; }
+  #file { font-size: 12px; color: #555; word-break: break-all; }
+  #log { font-size: 11px; color: #a33; padding-left: 16px; margin: 4px 0; }
+  main { flex: 1; overflow: auto; padding: 30px; }
+  main.drag { outline: 3px dashed #8cf; outline-offset: -10px; }
+  canvas { display: block; margin: 0 auto; box-shadow: 0 4px 18px #0008; }
+  #empty { color: #ccc; font-size: 16px; margin-top: 30vh; text-align: center; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Visor de tickets PRN</h1>
+  <button id="open">Abrir archivo .prn…</button>
+  <input type="file" id="input" hidden>
+  <button id="png" disabled>Exportar PNG</button>
+  <div id="file"></div>
+
+  <h2>Impresora</h2>
+  <label>Modelo
+    <select id="preset">
+      <option value="512,180,28">SRP-350plusIII 80mm</option>
+      <option value="360,180,26">SRP-350plusIII 58mm</option>
+      <option value="576,203,16">Genérica 80mm 203dpi</option>
+      <option value="384,203,32">Genérica 58mm 203dpi</option>
+      <option value="">Personalizado</option>
+    </select>
+  </label>
+  <label>Ancho de impresión (dots) <input type="number" id="width" min="100" max="2000"></label>
+  <label>Resolución (dpi) <input type="number" id="dpi" min="100" max="600"></label>
+  <label>Margen del papel (dots) <input type="number" id="margin" min="0" max="200"></label>
+  <label>Tabla de caracteres <select id="codepage"></select></label>
+
+  <div id="vbox" hidden>
+    <h2>Impresora virtual</h2>
+    <label>Activa <input type="checkbox" id="vprinter"></label>
+    <label>Puerto <input type="number" id="vport" min="1024" max="65535"></label>
+    <label>Aceptar desde otros equipos de la red <input type="checkbox" id="vlan"></label>
+    <div id="vstatus" style="font-size:12px;color:#555;margin:4px 0"></div>
+    <button id="vjobs">Abrir carpeta de tickets</button>
+  </div>
+
+  <h2>Visualización</h2>
+  <label>Ajustar a la ventana <input type="checkbox" id="fit"></label>
+  <label>Zoom <input type="number" id="zoom" min="0.25" max="4" step="0.25"></label>
+  <label>Tipografía <select id="font">
+    <option value='"Courier New", monospace'>Courier New</option>
+    <option value='Menlo, monospace'>Menlo</option>
+    <option value='Monaco, monospace'>Monaco</option>
+    <option value='"Andale Mono", monospace'>Andale Mono</option>
+    <option value='monospace'>Monospace del sistema</option>
+  </select></label>
+  <label>Negrita de texto normal <input type="checkbox" id="heavy"></label>
+  <label>Color del papel <input type="color" id="paper"></label>
+  <label>Color de tinta <input type="color" id="ink"></label>
+  <label>Mostrar líneas de corte <input type="checkbox" id="cuts"></label>
+  <label>Mostrar regla de columnas <input type="checkbox" id="ruler"></label>
+  <button id="reset">Restaurar ajustes</button>
+
+  <h2>Comandos no soportados</h2>
+  <ul id="log"><li style="color:#777;list-style:none;margin-left:-16px">—</li></ul>
+</aside>
+<main id="main"><div id="empty">Arrastra un archivo .prn aquí o usa “Abrir archivo”.</div></main>
+
+<script src="node_modules/jsbarcode/dist/JsBarcode.all.min.js"></script>
+<script src="node_modules/qrcode-generator/dist/qrcode.js"></script>
+<script src="escpos.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>
