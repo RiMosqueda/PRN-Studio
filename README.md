@@ -1,6 +1,6 @@
 # Visor PRN
 
-Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS. Muestra los tickets tal como los imprimiría una
+Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS y Windows. Muestra los tickets tal como los imprimiría una
 **Bixolon SRP-350plusIII** (80 mm, 180 dpi, 42 columnas), sin gastar papel.
 
 - Abre archivos `.prn` (botón, arrastrar y soltar o doble clic en Finder).
@@ -10,19 +10,34 @@ Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS. Muestr
 
 ## Instalación
 
-Descarga el `.dmg` de [Releases](../../releases) (o genéralo, ver abajo), ábrelo y arrastra **Visor PRN** a Aplicaciones.
+Los instaladores se generan con `npm run dist` en la carpeta `instaladores/` (ver [Desarrollo](#desarrollo)). Pesan más de 100 MB, así que
+no se guardan en el repositorio; publícalos en [Releases](../../releases).
 
-La app no está firmada por Apple. La primera vez, haz **clic derecho → Abrir**.
+| Sistema | Archivo |
+|---|---|
+| macOS Intel | `Visor-PRN-<versión>-macOS-Intel.dmg`: ábrelo y arrastra **Visor PRN** a Aplicaciones |
+| Windows x64 | `Visor-PRN-<versión>-Windows-Setup.exe`: asistente de instalación |
 
-Para que los `.prn` se abran siempre con la app: clic derecho sobre un `.prn` → **Obtener información** → **Abrir con: Visor PRN**
-→ **Cambiar todo…**
+Ninguno de los dos está firmado:
+- **macOS:** la primera vez, haz **clic derecho → Abrir**.
+- **Windows:** si aparece SmartScreen, elige **Más información → Ejecutar de todas formas**.
+
+Para que los `.prn` se abran siempre con la app:
+- **macOS:** clic derecho sobre un `.prn` → **Obtener información** → **Abrir con: Visor PRN** → **Cambiar todo…**
+- **Windows:** el instalador registra la extensión `.prn`. Si no queda como predeterminada, usa clic derecho → **Abrir con → Elegir otra aplicación**.
 
 ## Impresora virtual
 
 Viene activada en el puerto **9100**. La configuración está en el panel izquierdo, en **Impresora virtual**. Los tickets recibidos se guardan en
 `~/Documents/Tickets PRN/` (botón **Abrir carpeta de tickets**).
 
-En macOS la app sigue recibiendo tickets aunque cierres la ventana. Cuando llega uno, la ventana se vuelve a abrir. Para detenerla del todo usa **Cmd+Q**.
+La app sigue recibiendo tickets aunque cierres la ventana:
+- **macOS:** cuando llega un ticket, la ventana se vuelve a abrir. Para detenerla del todo usa **Cmd+Q**.
+- **Windows:** al cerrar, la ventana se minimiza. Para salir usa **File → Exit**.
+
+**Iniciar con el sistema** (en la misma sección) abre la app minimizada al iniciar sesión, para que la impresora esté siempre lista:
+- **macOS:** usa un LaunchAgent (`~/Library/LaunchAgents/local.prnviewer.plist`). Si mueves la app de carpeta, desactiva y vuelve a activar la opción.
+- **Windows:** usa el inicio automático de Windows.
 
 Se considera un ticket cada conexión, o cada ráfaga de datos seguida de 2 s sin recibir nada. A las consultas de estado `DLE EOT`
 responde "en línea, sin errores", para que los drivers no marquen la impresora como desconectada.
@@ -83,10 +98,11 @@ npm install
 npm start                       # abre la app
 npm start -- ruta/ticket.prn    # abre la app con un ticket
 npm test                        # autoprueba del intérprete; genera ejemplos/ejemplo.prn
-npm run dist                    # genera dist/Visor PRN-1.0.0.dmg (macOS Intel x64)
+npm run dist                    # genera instaladores/ con el .dmg (macOS Intel) y el .exe (Windows x64)
 ```
 
-Para Apple Silicon o un binario universal, cambia `--x64` por `--arm64` o `--universal` en el script `dist` de `package.json`.
+El instalador de Windows se puede generar desde una Mac (no hace falta Wine).
+Para Apple Silicon, cambia `--x64` por `--arm64` (o `--universal` solo para macOS) en el script `dist` de `package.json`.
 
 | Archivo | Qué hace |
 |---|---|

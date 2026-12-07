@@ -21,7 +21,14 @@ async function printer() {
   if (!window.prn) return;
   $('vstatus').textContent = await window.prn.setPrinter({ port: cfg.vprinter ? cfg.vport : 0, lan: cfg.vlan });
 }
-if (window.prn) { $('vbox').hidden = false; $('vjobs').onclick = () => window.prn.openJobs(); printer(); }
+if (window.prn) {
+  $('vbox').hidden = false;
+  $('vjobs').onclick = () => window.prn.openJobs();
+  // El estado de inicio lo guarda el sistema operativo, no localStorage.
+  window.prn.login().then((on) => { $('login').checked = on; });
+  $('login').onchange = async (e) => { e.target.checked = await window.prn.login(e.target.checked).catch(() => !e.target.checked); };
+  printer();
+}
 
 for (const k of Object.keys(DEF)) {
   $(k).addEventListener('change', (e) => {

@@ -3,17 +3,57 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 
-let win = null, ready = false, server = null;
-let pending = process.argv.slice(1).find((a) => /\.prn$/i.test(a)); // `npm start -- archivo.prn`
-const jobsDir = path.join(app.getPath('documents'), 'Tickets PRN');
+// Una sola instancia: en Windows abrir un .prn con la app ya abierta lanza otro proceso (y chocaría el puerto 9100).
+if (!app.requestSingleInstanceLock()) process.exit(0);
 
-function createWindow() {
+const findPrn = (argv) => argv.slice(1).find((a) => /\.prn$/i.test(a)); // `npm start -- archivo.prn` / doble clic en Windows
+let win = null, ready = false, server = null, quitting = false;
+let pending = findPrn(process.argv);
+const jobsDir = path.join(app.getPath('documents'), 'Tickets PRN');
+const LOGIN = { args: ['--oculta'] }; // los args identifican el elemento de inicio en Windows
+const atLogin = process.argv.includes('--oculta');
+const agent = path.join(app.getPath('home'), 'Library/LaunchAgents/local.prnviewer.plist');
+
+function setLogin(on) {
+  if (process.platform !== 'darwin') {
+    if (on !== undefined) app.setLoginItemSettings({ openAtLogin: on, ...LOGIN });
+    return app.getLoginItemSettings(LOGIN).openAtLogin;
+  }
+  // macOS: LaunchAgent en vez de setLoginItemSettings (SMAppService no registra apps sin firma de Apple).
+  // shortcut: guarda la ruta actual de la app; si se mueve la .app hay que desactivar y volver a activar.
+  const xml = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (on === true) {
+    fs.mkdirSync(path.dirname(agent), { recursive: true });
+    fs.writeFileSync(agent, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.prnviewer</string>
+  <key>ProgramArguments</key><array><string>${xml(process.execPath)}</string><string>--oculta</string></array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+`);
+  } else if (on === false) fs.rmSync(agent, { force: true });
+  return fs.existsSync(agent);
+}
+
+function createWindow(minimized) {
   ready = false;
   win = new BrowserWindow({ width: 1100, height: 850, title: 'Visor PRN', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  if (minimized) win.minimize();
   win.webContents.on('did-finish-load', () => { ready = true; if (pending) openFile(pending); });
+  // Windows no tiene Dock: cerrar minimiza para que la impresora virtual siga activa. Se sale con Archivo → Salir.
+  win.on('close', (e) => { if (process.platform === 'win32' && !quitting) { e.preventDefault(); win.minimize(); } });
   win.on('closed', () => { win = null; ready = false; });
   win.loadFile('index.html');
 }
+
+app.on('before-quit', () => { quitting = true; });
+app.on('second-instance', (_, argv) => {
+  const f = findPrn(argv);
+  if (f) return openFile(f);
+  if (!win) return createWindow();
+  win.restore(); win.show(); win.focus();
+});
 
 function openFile(p) {
   pending = p;
@@ -72,11 +112,12 @@ function startPrinter(opts) {
 }
 
 ipcMain.handle('printer', (_, opts) => startPrinter(opts));
+ipcMain.handle('login', (_, on) => setLogin(on));
 ipcMain.handle('open-jobs', () => { fs.mkdirSync(jobsDir, { recursive: true }); return shell.openPath(jobsDir); });
 
 // macOS: doble clic / "Abrir con" en Finder; puede llegar antes de que la app esté lista.
 app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); });
-app.whenReady().then(createWindow);
+app.whenReady().then(() => createWindow(atLogin));
 app.on('activate', () => { if (!win) createWindow(); });
 // En macOS la app sigue viva sin ventanas para seguir recibiendo trabajos; se cierra con Cmd+Q.
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

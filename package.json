@@ -6,7 +6,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node test.js",
-    "dist": "electron-builder --mac --x64"
+    "dist": "electron-builder --mac --win --x64 && node -e \"const fs=require('fs');fs.mkdirSync('instaladores',{recursive:true});for(const f of fs.readdirSync('dist'))if(/\\\\.(dmg|exe)$/.test(f))fs.copyFileSync('dist/'+f,'instaladores/'+f)\""
   },
   "dependencies": {
     "jsbarcode": "^3.12.3",
@@ -32,7 +32,8 @@
         "dmg"
       ],
       "category": "public.app-category.utilities",
-      "identity": null
+      "identity": null,
+      "artifactName": "Visor-PRN-${version}-macOS-Intel.${ext}"
     },
     "directories": {
       "output": "dist"
@@ -43,6 +44,16 @@
         "name": "Ticket PRN",
         "role": "Viewer"
       }
-    ]
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Visor-PRN-${version}-Windows-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
