@@ -111,3 +111,4 @@ Para Apple Silicon, cambia `--x64` por `--arm64` (o `--universal` solo para macO
 | `main.js` | Ventana de Electron, apertura de archivos e impresora virtual (servidor TCP) |
 | `preload.js` | Puente seguro entre la ventana y el proceso principal |
 | `test.js` | Autoprueba y generador del ticket de ejemplo |
+| `build/icon.svg` / `icon.png` | Icono de la app (fuente SVG y PNG de 1024 px que usa electron-builder para macOS y Windows) |
