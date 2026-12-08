@@ -233,18 +233,21 @@
   }
   const TEXTLIKE = new Set(['text', 'sep', 'cols']);
 
-  function build(blocks, ctx) {
+  // ranges (opcional): se llena con [inicio, fin) en bytes de cada bloque, para saber qué bloque dibujó cada parte del ticket.
+  function build(blocks, ctx, ranges) {
     const out = [];
     let s = reset(ctx.cp);
     for (const b of blocks) {
+      const from = out.length;
       if (TEXTLIKE.has(b.type) && b.dirty) {
         const r = genText(b, s, ctx);
         out.push(...r.bytes); s = r.st;
-        continue;
+      } else {
+        if (b.st0) { const t = transition(s, b.st0, TRACK); out.push(...t.bytes); s = { ...b.st0 }; }
+        out.push(...b.raw);
+        s = simulate(s, b.raw, ctx.cp);
       }
-      if (b.st0) { const t = transition(s, b.st0, TRACK); out.push(...t.bytes); s = { ...b.st0 }; }
-      out.push(...b.raw);
-      s = simulate(s, b.raw, ctx.cp);
+      ranges?.push([from, out.length]);
     }
     return Uint8Array.from(out);
   }

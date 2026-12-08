@@ -6,6 +6,8 @@ const os = require('os');
 const { execFile } = require('child_process');
 
 // Una sola instancia: en Windows abrir un .prn con la app ya abierta lanza otro proceso (y chocaría el puerto 9100).
+// La app se llamaba "Visor PRN": se conserva su carpeta de datos para no perder ajustes al cambiar de nombre.
+app.setPath('userData', path.join(app.getPath('appData'), 'Visor PRN'));
 if (!app.requestSingleInstanceLock()) process.exit(0);
 
 const findPrn = (argv) => argv.slice(1).find((a) => /\.prn$/i.test(a)); // `npm start -- archivo.prn` / doble clic en Windows
@@ -40,7 +42,7 @@ function setLogin(on) {
 
 function createWindow(minimized) {
   ready = false;
-  win = new BrowserWindow({ backgroundColor: nativeTheme.shouldUseDarkColors ? '#161616' : '#ffffff', width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'Visor PRN', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win = new BrowserWindow({ backgroundColor: nativeTheme.shouldUseDarkColors ? '#161616' : '#ffffff', width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'PRN Studio', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   if (minimized) win.minimize();
   win.webContents.on('did-finish-load', () => { ready = true; if (pending) openFile(pending); });
   // Windows no tiene Dock: cerrar minimiza para que la impresora virtual siga activa. Se sale con Archivo → Salir.
@@ -165,7 +167,7 @@ public class RawPrn {
     IntPtr h;
     if (!OpenPrinter(printer, out h, IntPtr.Zero)) throw new Win32Exception();
     try {
-      if (StartDocPrinter(h, 1, new DOCINFO { pDocName = "Visor PRN", pDataType = "RAW" }) == 0) throw new Win32Exception();
+      if (StartDocPrinter(h, 1, new DOCINFO { pDocName = "PRN Studio", pDataType = "RAW" }) == 0) throw new Win32Exception();
       StartPagePrinter(h);
       int w; bool ok = WritePrinter(h, data, data.Length, out w);
       EndPagePrinter(h); EndDocPrinter(h);
@@ -195,7 +197,7 @@ ipcMain.handle('print-raw', async (_, { printer, host, port, data }) => {
   }
   const known = (await win.webContents.getPrintersAsync()).some((p) => p.name === printer);
   if (!known) throw new Error(`La impresora "${printer}" no está instalada`);
-  const file = path.join(os.tmpdir(), `visor-prn-${Date.now()}.prn`);
+  const file = path.join(os.tmpdir(), `prn-studio-${Date.now()}.prn`);
   fs.writeFileSync(file, bytes);
   try {
     if (process.platform === 'win32') {
@@ -203,7 +205,7 @@ ipcMain.handle('print-raw', async (_, { printer, host, port, data }) => {
         { env: { ...process.env, VISOR_PRN_PRINTER: printer, VISOR_PRN_FILE: file } });
       return `Enviado a ${printer}`;
     }
-    await run('lp', ['-d', printer, '-o', 'raw', '-t', 'Visor PRN', file]);
+    await run('lp', ['-d', printer, '-o', 'raw', '-t', 'PRN Studio', file]);
     return `Enviado a ${printer.replace(/_/g, ' ')}`;
   } finally {
     fs.rmSync(file, { force: true });

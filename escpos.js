@@ -43,7 +43,7 @@
   function layout(bytes, cfg, libs = {}) {
     const W = cfg.width, ops = [], log = new Map();
     const warn = (m) => log.set(m, (log.get(m) || 0) + 1);
-    let s, y = 0, line = [], lx = 0, gfx = null;
+    let s, y = 0, line = [], lx = 0, gfx = null, at = 0; // at: byte donde empieza el comando o carácter actual (src de cada trazo)
     const qr = { size: 3, ec: 'M', data: null };
 
     const reset = () => {
@@ -66,12 +66,12 @@
     function addChar(c) {
       const f = font(s.fontB), w = f.w * s.sx;
       if (lx + w > s.area && line.length) flush();
-      line.push({ type: 'text', c, x: lx, w, h: f.h * s.sy, sx: s.sx, sy: s.sy, bold: s.bold, ul: s.ul, inv: s.inv });
+      line.push({ type: 'text', src: at, c, x: lx, w, h: f.h * s.sy, sx: s.sx, sy: s.sy, bold: s.bold, ul: s.ul, inv: s.inv });
       lx += (f.w + s.cs) * s.sx;
     }
     function block(bmp) {
       if (line.length) flush();
-      ops.push({ ...bmp, x: s.margin + alignOff(bmp.w), y });
+      ops.push({ ...bmp, src: at, x: s.margin + alignOff(bmp.w), y });
       y += bmp.h;
     }
     function textLine(str) {
@@ -82,7 +82,7 @@
     function hri(x0, bw, text) {
       const f = font(s.hriFont & 1);
       let x = x0 + Math.floor((bw - text.length * f.w) / 2);
-      for (const c of text) { ops.push({ type: 'text', c, x, y, w: f.w, h: f.h, sx: 1, sy: 1, bold: false, ul: 0, inv: false }); x += f.w; }
+      for (const c of text) { ops.push({ type: 'text', src: at, c, x, y, w: f.w, h: f.h, sx: 1, sy: 1, bold: false, ul: 0, inv: false }); x += f.w; }
       y += f.h;
     }
     function barcode(fmt, raw) {
@@ -98,7 +98,7 @@
       if (line.length) flush();
       const bw = bits.length * s.bw, x0 = s.margin + alignOff(bw);
       if (s.hriPos & 1) hri(x0, bw, text);
-      ops.push({ ...bitmap(bw, s.bh, (x) => bits[Math.floor(x / s.bw)] === '1'), x: x0, y });
+      ops.push({ ...bitmap(bw, s.bh, (x) => bits[Math.floor(x / s.bw)] === '1'), src: at, x: x0, y });
       y += s.bh;
       if (s.hriPos & 2) hri(x0, bw, text);
     }
@@ -128,6 +128,7 @@
     const n = bytes.length;
     const b = (k) => bytes[i + k] ?? 0;
     while (i < n) {
+      at = i;
       const c = bytes[i];
       if (c >= 0x20) {
         addChar(c < 0x80 ? String.fromCharCode(c) : table(s.cp)[c - 0x80]);
@@ -172,7 +173,7 @@
               x = Math.floor(x / sx); yy = Math.floor(yy / sy);
               return bytes[off + x * bpc + (yy >> 3)] & (0x80 >> (yy & 7));
             });
-            line.push({ ...bmp, x: lx }); lx += bmp.w;
+            line.push({ ...bmp, src: at, x: lx }); lx += bmp.w;
             i = off + cols * bpc; break;
           }
           case '&': { // definir caracteres de usuario: se omite
@@ -180,7 +181,7 @@
             for (let k = b(3); k <= b(4); k++) pos += 1 + bytes[pos] * h;
             warn('Caracteres definidos por usuario (ESC &) ignorados'); i = pos; break;
           }
-          case 'i': case 'm': flush(0); ops.push({ type: 'cut', y }); i += 2; break;
+          case 'i': case 'm': flush(0); ops.push({ type: 'cut', src: at, y }); i += 2; break;
           case 'p': i += 5; break; // abrir cajón
           case 'c': i += 4; break;
           case 'T': case 'R': case '%': case '?': case '=': case 'r': case 'U': case 'e': case 'u': case 'C': i += 3; break;
@@ -205,7 +206,7 @@
         switch (cmd) {
           case '!': s.sx = ((p >> 4) & 7) + 1; s.sy = (p & 7) + 1; i += 3; break;
           case 'B': s.inv = !!(p & 1); i += 3; break;
-          case 'V': flush(0); ops.push({ type: 'cut', y }); i += p === 65 || p === 66 ? 4 : 3; break;
+          case 'V': flush(0); ops.push({ type: 'cut', src: at, y }); i += p === 65 || p === 66 ? 4 : 3; break;
           case 'L': s.margin = p | (b(3) << 8); i += 4; break;
           case 'W': s.area = Math.min(W, p | (b(3) << 8)); i += 4; break;
           case 'H': s.hriPos = p & 3; i += 3; break;

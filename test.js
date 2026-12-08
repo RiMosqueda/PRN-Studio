@@ -139,6 +139,21 @@ assert.strictEqual(fp[3].params.centered, false);
 assert.strictEqual(layout(fb, { width: 512, dpi: 180, codepage: 'cp1252' }, libs).log.length, 0, 'bloques nuevos sin avisos');
 assert.throws(() => B.make('barcode', { type: 'EAN13', data: 'x' }), /dígitos/);
 
+// Cada trazo del dibujo sabe de qué byte salió → a qué bloque pertenece (clic en el ticket).
+{
+  const bl = B.parse(bytes, ctx('cp437')), ranges = [];
+  B.build(bl, ctx('cp437'), ranges);
+  assert.strictEqual(ranges.length, bl.length); assert.strictEqual(ranges.at(-1)[1], bytes.length);
+  const lay = layout(bytes, { width: 512, dpi: 180, codepage: 'cp437' }, libs);
+  const owner = (op) => ranges.findIndex(([a, z]) => op.src >= a && op.src < z);
+  assert(lay.ops.every((o) => Number.isInteger(o.src)), 'todos los trazos tienen origen');
+  const at = (pred) => bl[owner(lay.ops.find(pred))].type;
+  assert.strictEqual(at((o) => o.c === 'M'), 'text'); assert.strictEqual(bl[owner(lay.ops.find((o) => o.c === 'M'))].runs[0].text, 'MI TIENDA');
+  assert.strictEqual(at((o) => o.type === 'bmp' && o.h === 60), 'barcode');
+  assert.strictEqual(at((o) => o.type === 'cut'), 'cut');
+  assert.strictEqual(at((o) => o.c === '1' && o.h === 24 && o.y > 200), 'barcode', 'el número legible es parte del código');
+}
+
 fs.mkdirSync(__dirname + '/ejemplos', { recursive: true });
 fs.writeFileSync(__dirname + '/ejemplos/ejemplo.prn', bytes);
 console.log(`OK — ${r.ops.length} ops, alto ${r.height} dots. Generado ejemplos/ejemplo.prn`);

@@ -1,7 +1,7 @@
 {
   "name": "prn-viewer",
   "version": "1.0.1",
-  "description": "Visor de tickets PRN (ESC/POS) para Bixolon SRP-350plusIII",
+  "description": "Visor y editor de tickets PRN (ESC/POS) para Bixolon SRP-350plusIII",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -22,7 +22,7 @@
   "author": "usuario",
   "build": {
     "appId": "local.prnviewer",
-    "productName": "Visor PRN",
+    "productName": "PRN Studio",
     "files": [
       "main.js",
       "preload.js",
@@ -40,7 +40,7 @@
       ],
       "category": "public.app-category.utilities",
       "identity": null,
-      "artifactName": "Visor-PRN-${version}-macOS-Intel.${ext}"
+      "artifactName": "PRN-Studio-${version}-macOS-Intel.${ext}"
     },
     "directories": {
       "output": "dist"
@@ -56,7 +56,7 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "Visor-PRN-${version}-Windows-Setup.${ext}"
+      "artifactName": "PRN-Studio-${version}-Windows-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,

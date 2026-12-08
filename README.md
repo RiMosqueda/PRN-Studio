@@ -1,4 +1,4 @@
-# Visor PRN
+# PRN Studio
 
 Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS y Windows. Muestra los tickets tal como los imprimiría una
 **Bixolon SRP-350plusIII** (80 mm, 180 dpi, 42 columnas), sin gastar papel.
@@ -20,15 +20,15 @@ no se guardan en el repositorio; publícalos en [Releases](../../releases).
 
 | Sistema | Archivo |
 |---|---|
-| macOS Intel | `Visor-PRN-<versión>-macOS-Intel.dmg`: ábrelo y arrastra **Visor PRN** a Aplicaciones |
-| Windows x64 | `Visor-PRN-<versión>-Windows-Setup.exe`: asistente de instalación |
+| macOS Intel | `PRN-Studio-<versión>-macOS-Intel.dmg`: ábrelo y arrastra **PRN Studio** a Aplicaciones |
+| Windows x64 | `PRN-Studio-<versión>-Windows-Setup.exe`: asistente de instalación |
 
 Ninguno de los dos está firmado:
 - **macOS:** la primera vez, haz **clic derecho → Abrir**.
 - **Windows:** si aparece SmartScreen, elige **Más información → Ejecutar de todas formas**.
 
 Para que los `.prn` se abran siempre con la app:
-- **macOS:** clic derecho sobre un `.prn` → **Obtener información** → **Abrir con: Visor PRN** → **Cambiar todo…**
+- **macOS:** clic derecho sobre un `.prn` → **Obtener información** → **Abrir con: PRN Studio** → **Cambiar todo…**
 - **Windows:** el instalador registra la extensión `.prn`. Si no queda como predeterminada, usa clic derecho → **Abrir con → Elegir otra aplicación**.
 
 ## Interfaz
@@ -44,7 +44,9 @@ Para que los `.prn` se abran siempre con la app:
 
 **Nuevo** (Cmd/Ctrl+N) crea un ticket desde cero y abre el editor con una plantilla mínima (inicializar, tabla de caracteres, título, avance y corte). El texto de ejemplo queda seleccionado para que empieces a escribir; al guardarlo se pide el nombre del archivo.
 
-**Editar** (Cmd/Ctrl+E) abre el editor junto a la vista previa, que se actualiza mientras editas. Tiene dos modos, y puedes cambiar entre ellos cuando quieras sin perder nada:
+**Editar** (Cmd/Ctrl+E) abre el editor junto a la vista previa, que se actualiza mientras editas. Tiene dos modos, y puedes cambiar entre ellos cuando quieras sin perder nada.
+
+**Haz clic en cualquier parte del ticket** (el título, un precio, el código QR…) para ir directo a ella en el editor: en Modo Fácil se selecciona su tarjeta con el cursor en la letra tocada; en Modo ESC/POS se seleccionan sus comandos en el texto. Al pasar el ratón se marca el bloque, y el seleccionado queda recuadrado en el ticket (la marca no sale en el PNG ni al imprimir).
 
 ### Modo Fácil (sin saber ESC/POS)
 
@@ -129,9 +131,9 @@ de Bixolon para macOS):
 2. Completa los campos:
    - Dirección: `127.0.0.1`
    - Protocolo: **HP Jetdirect – Socket**
-   - Nombre: `Visor PRN`
+   - Nombre: `PRN Studio`
    - Usar: el driver **Bixolon SRP-350plusIII**
-3. Imprime en "Visor PRN" y el ticket aparecerá en la app.
+3. Imprime en "PRN Studio" y el ticket aparecerá en la app.
 
 ### Imprimir desde un PC con Windows u otro equipo de la red
 

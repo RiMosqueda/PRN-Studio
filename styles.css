@@ -127,7 +127,10 @@ body[data-panel="off"] .settings, body[data-queue="off"] .queue { visibility: hi
 .zoom output { min-width: 52px; text-align: center; font: 500 12px/1 var(--font-mono); color: var(--muted); }
 .fit { height: 32px; padding: 0 12px; margin-left: 6px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease); }
 .fit[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.stage { flex: 1; overflow: auto; padding: 32px; }
+.stage { flex: 1; overflow: auto; padding: 32px; position: relative; }
+/* Marca del bloque seleccionado o bajo el puntero, encima del ticket (no se dibuja en él) */
+.mark { position: absolute; pointer-events: none; border: 2px solid var(--action-text); border-radius: 6px; background: color-mix(in srgb, var(--action) 7%, transparent); transition: top var(--m-in) var(--ease), height var(--m-in) var(--ease); }
+.mark--hover { border-style: dashed; border-color: color-mix(in srgb, var(--action-text) 70%, transparent); background: none; transition: none; }
 .stage canvas { display: block; margin: 0 auto; border-radius: 2px; box-shadow: var(--shadow-paper); }
 .stage.drag { outline: 2px dashed var(--action-text); outline-offset: -12px; }
 .empty { height: 100%; display: grid; place-items: center; text-align: center; }

@@ -145,15 +145,128 @@ $('png').onclick = () => canvas.toBlob((blob) => {
   a.click();
 });
 
+/* ---------- Del ticket al editor: clic en una parte del ticket = seleccionarla en el editor ---------- */
+// Cada trazo del dibujo guarda el byte del que salió (src); con los rangos de bytes de cada bloque se sabe a qué bloque pertenece.
+let drawn = null, hitCache = null, proSel = -1, hoverIdx = -1;
+const easyMode = () => editing && cfg.editMode !== 'pro';
+function hitInfo() {
+  const m = easyMode() ? model : null;
+  if (hitCache && hitCache.bytes === cur.bytes && hitCache.model === m) return hitCache;
+  const blocks = m || BLOCKS.parse(cur.bytes, ectx()), ranges = [];
+  BLOCKS.build(blocks, ectx(), ranges);
+  return (hitCache = { bytes: cur.bytes, model: m, blocks, ranges });
+}
+const opBox = (o) => (o.type === 'cut' ? [o.y - 4, o.y + 14] : [o.y, o.y + o.h]);
+// Trazo bajo el puntero: el que ocupa esa altura y está más cerca en horizontal; si no, el más cercano en vertical.
+function opAt(e) {
+  if (!drawn) return null;
+  const rect = canvas.getBoundingClientRect();
+  const px = (e.clientX - rect.left) / shownZoom - drawn.ox, py = (e.clientY - rect.top) / shownZoom - drawn.oy;
+  let best = null, bestD = Infinity;
+  for (const o of drawn.ops) {
+    const [y0, y1] = opBox(o);
+    const dy = py < y0 ? y0 - py : py >= y1 ? py - y1 : 0;
+    const dx = o.type === 'cut' ? 0 : px < o.x ? o.x - px : px >= o.x + o.w ? px - o.x - o.w : 0;
+    const d = dy * 1000 + dx; // primero la altura, luego la distancia horizontal
+    if (d < bestD) { best = o; bestD = d; }
+  }
+  return bestD <= 14 * 1000 + 10000 ? best : null; // a más de ~14 puntos de cualquier renglón no se selecciona nada
+}
+const blockOf = (op) => (op ? hitInfo().ranges.findIndex(([a, z]) => op.src >= a && op.src < z) : -1);
+// Altura que ocupa un bloque en el dibujo.
+function blockSpan(i) {
+  if (i < 0 || !drawn || !cur) return null;
+  const [a, z] = hitInfo().ranges[i] || [];
+  let y0 = Infinity, y1 = -Infinity;
+  for (const o of drawn.ops) if (o.src >= a && o.src < z) { const [t, b] = opBox(o); y0 = Math.min(y0, t); y1 = Math.max(y1, b); }
+  return y0 < y1 ? [y0, y1] : null;
+}
+// Marcas sobre el ticket (fuera del canvas: no cambian sus colores ni el PNG exportado).
+const selMark = Object.assign(document.createElement('div'), { className: 'mark', hidden: true });
+const hoverMark = Object.assign(document.createElement('div'), { className: 'mark mark--hover', hidden: true });
+stage.append(selMark, hoverMark);
+function place(mark, i) {
+  const span = cur && canvas.isConnected ? blockSpan(i) : null;
+  mark.hidden = !span;
+  if (!span) return;
+  const t = canvas.offsetTop + (drawn.oy + span[0]) * shownZoom, b = canvas.offsetTop + (drawn.oy + span[1]) * shownZoom;
+  Object.assign(mark.style, { left: canvas.offsetLeft + 6 + 'px', width: canvas.offsetWidth - 12 + 'px', top: t - 4 + 'px', height: b - t + 8 + 'px' });
+}
+function paintMarks() {
+  const sel = !editing ? -1 : easyMode() ? selIdx : proSel;
+  place(selMark, sel);
+  place(hoverMark, hoverIdx === sel ? -1 : hoverIdx);
+}
+canvas.title = 'Haz clic en una parte del ticket para editarla';
+canvas.addEventListener('mousemove', (e) => {
+  const i = cur ? blockOf(opAt(e)) : -1;
+  canvas.style.cursor = i >= 0 ? 'pointer' : '';
+  if (i !== hoverIdx) { hoverIdx = i; paintMarks(); }
+});
+canvas.addEventListener('mouseleave', () => { hoverIdx = -1; paintMarks(); });
+canvas.addEventListener('click', (e) => {
+  if (!cur) return;
+  const op = opAt(e), i = blockOf(op);
+  if (i < 0) return;
+  if (!editing) setEditing(true); // el bloque i es el mismo: el editor lee el ticket con la misma conversión
+  hoverIdx = -1;
+  if (easyMode()) selectCard(i, op); else selectText(i);
+});
+// Modo Fácil: selecciona la tarjeta y pone el cursor en la letra en la que se hizo clic.
+function selectCard(i, op) {
+  if (!visible(i)) { cfg.showSetup = true; setupShown(); }
+  selIdx = i; markSel();
+  const card = $('cards').children[i], b = model[i];
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const [a] = hitInfo().ranges[i];
+  let n = 0; // letras impresas del bloque antes de la que se tocó
+  for (let k = a; k < op.src;) {
+    const c = cur.bytes[k];
+    if (c === 0x1b || c === 0x1d || c === 0x1c || c === 0x10) { k = ESCPOS.cmdEnd(cur.bytes, k); continue; }
+    if (c >= 0x20 || c === 0x09) n++;
+    k++;
+  }
+  const caret = (inp, at) => { inp.focus({ preventScroll: true }); inp.setSelectionRange?.(at, at); };
+  const runs = [...card.querySelectorAll('.run')];
+  if (op.type === 'text' && b.type === 'text' && runs.length && !b.locked) {
+    for (const [k, r] of b.runs.entries()) { const len = [...r.text].length; if (n <= len || k === b.runs.length - 1) return caret(runs[k], Math.min(n, len)); n -= len; }
+  }
+  if (op.type === 'text' && b.type === 'cols' && runs.length === 2) {
+    const full = BLOCKS.cols(cfg.width, b.runs[0].st.font, b.runs[0].st.w), R = [...b.params.right].length, L = [...b.params.left].length;
+    return n >= full - R ? caret(runs[1], n - (full - R)) : caret(runs[0], Math.min(n, L));
+  }
+  (card.querySelector('.run, input:not([type=file]):not([type=checkbox]), select') || card).focus({ preventScroll: true });
+}
+// Modo ESC/POS: selecciona en el texto los comandos y letras de ese bloque.
+function selectText(i) {
+  proSel = i; paintMarks();
+  const [a, z] = hitInfo().ranges[i], canon = ESCPOS.toText(cur.bytes, srcCp);
+  let s0 = ESCPOS.toText(cur.bytes.subarray(0, a), srcCp).length, s1 = ESCPOS.toText(cur.bytes.subarray(0, z), srcCp).length;
+  // Si el texto tiene otros saltos de línea que la forma canónica, se cuentan las posiciones sin saltos (no cambian los bytes).
+  const value = ta.value;
+  if (value !== canon && value.replace(/\n/g, '') === canon.replace(/\n/g, '')) {
+    const strip = (t) => t.replace(/\n/g, '').length, want0 = strip(canon.slice(0, s0)), want1 = strip(canon.slice(0, s1));
+    const posOf = (want) => { let c = 0; for (let k = 0; k < value.length; k++) { if (c === want && value[k] !== '\n') return k; if (value[k] !== '\n') c++; } return value.length; };
+    s0 = posOf(want0); s1 = posOf(want1);
+  }
+  while (s1 > s0 && value[s1 - 1] === '\n') s1--;
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(s0, s1);
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20, line = value.slice(0, s0).split('\n').length - 1;
+  ta.scrollTop = Math.max(0, line * lh - ta.clientHeight / 3); ta.scrollLeft = 0;
+}
+$('src').addEventListener('input', () => { proSel = -1; paintMarks(); });
+
 /* ---------- Dibujo del ticket ---------- */
 const cm = (r) => (r.height / cfg.dpi * 2.54).toLocaleString('es', { maximumFractionDigits: 1 });
 const kb = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toLocaleString('es', { maximumFractionDigits: 1 })} KB`);
 
 function render() {
   $('empty').hidden = !!cur;
-  if (!cur) { canvas.remove(); return; }
+  if (!cur) { canvas.remove(); paintMarks(); return; }
   const r = ESCPOS.layout(cur.bytes, cfg, libs);
   const top = cfg.ruler ? 26 : 0, pad = 20, W = r.width + 2 * cfg.margin, H = r.height + top + 2 * pad;
+  drawn = { ops: r.ops, ox: cfg.margin, oy: pad + top };
   $('work').style.setProperty('--stage-min', W + 80 + 'px'); // ticket al 100 % + padding + barra de desplazamiento
   const zoom = cfg.fit ? Math.min((stage.clientWidth - 64) / W, (stage.clientHeight - 64) / H, 4) : cfg.zoom; // 64 = padding del escenario
   let k = zoom * devicePixelRatio;
@@ -207,6 +320,7 @@ function render() {
   }
 
   if (canvas.parentNode !== stage) stage.append(canvas);
+  paintMarks();
   const job = cur.path && jobs.find((j) => j.path === cur.path);
   $('docName').textContent = job ? summarize(cur.bytes).title : cur.name;
   $('docName').title = cur.name;
@@ -643,6 +757,7 @@ function loadMode() {
   $('toolForm').hidden = true;
   if (!cur) return;
   loadedFor = cfg.codepage + '/' + cfg.width;
+  proSel = -1;
   if (easy) { model = BLOCKS.parse(cur.bytes, ectx()); selIdx = -1; renderCards(); }
   else { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(cur.bytes, srcCp); }
   editStatus();
@@ -663,7 +778,7 @@ function replaceCard(i, focusSel) {
   old.replaceWith(fresh); markSel();
   if (focusSel) fresh.querySelector(focusSel)?.focus();
 }
-function markSel() { [...$('cards').children].forEach((li, i) => li.classList.toggle('is-sel', i === selIdx)); }
+function markSel() { [...$('cards').children].forEach((li, i) => li.classList.toggle('is-sel', i === selIdx)); paintMarks(); }
 $('cards').addEventListener('focusin', (e) => {
   const li = e.target.closest('.card');
   if (li && selIdx !== +li.dataset.i) { selIdx = +li.dataset.i; markSel(); }
