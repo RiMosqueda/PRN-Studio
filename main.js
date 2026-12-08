@@ -2,6 +2,8 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
+const os = require('os');
+const { execFile } = require('child_process');
 
 // Una sola instancia: en Windows abrir un .prn con la app ya abierta lanza otro proceso (y chocaría el puerto 9100).
 if (!app.requestSingleInstanceLock()) process.exit(0);
@@ -38,7 +40,7 @@ function setLogin(on) {
 
 function createWindow(minimized) {
   ready = false;
-  win = new BrowserWindow({ width: 1100, height: 850, title: 'Visor PRN', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'Visor PRN', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   if (minimized) win.minimize();
   win.webContents.on('did-finish-load', () => { ready = true; if (pending) openFile(pending); });
   // Windows no tiene Dock: cerrar minimiza para que la impresora virtual siga activa. Se sale con Archivo → Salir.
@@ -132,6 +134,83 @@ ipcMain.handle('jobs:read', (_, p) => {
 });
 // A la papelera, no borrado definitivo: se puede recuperar desde Finder/Explorador.
 ipcMain.handle('jobs:trash', async (_, paths) => { for (const p of paths) if (inJobs(p)) await shell.trashItem(p); });
+
+/* ---------- Impresión en crudo (RAW): los bytes ESC/POS llegan tal cual a la impresora ---------- */
+ipcMain.handle('printers', async () => (await win.webContents.getPrintersAsync())
+  .map((p) => ({ name: p.name, label: p.displayName || p.name, isDefault: p.isDefault })));
+
+const run = (cmd, args, opts) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: 30000, ...opts },
+  (e, out, err) => (e ? reject(new Error((err || e.message).trim())) : resolve(out.trim()))));
+
+// Windows: API de la cola de impresión (winspool) con tipo de datos RAW, desde PowerShell para no depender de módulos nativos.
+const WIN_RAW = `
+Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices; using System.ComponentModel;
+public class RawPrn {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public class DOCINFO { public string pDocName; public string pOutputFile; public string pDataType; }
+  [DllImport("winspool.drv", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool OpenPrinter(string n, out IntPtr h, IntPtr d);
+  [DllImport("winspool.drv", SetLastError=true)] static extern bool ClosePrinter(IntPtr h);
+  [DllImport("winspool.drv", CharSet=CharSet.Unicode, SetLastError=true)] static extern int StartDocPrinter(IntPtr h, int level, DOCINFO di);
+  [DllImport("winspool.drv", SetLastError=true)] static extern bool EndDocPrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError=true)] static extern bool StartPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError=true)] static extern bool EndPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError=true)] static extern bool WritePrinter(IntPtr h, byte[] b, int n, out int w);
+  public static void Send(string printer, byte[] data) {
+    IntPtr h;
+    if (!OpenPrinter(printer, out h, IntPtr.Zero)) throw new Win32Exception();
+    try {
+      if (StartDocPrinter(h, 1, new DOCINFO { pDocName = "Visor PRN", pDataType = "RAW" }) == 0) throw new Win32Exception();
+      StartPagePrinter(h);
+      int w; bool ok = WritePrinter(h, data, data.Length, out w);
+      EndPagePrinter(h); EndDocPrinter(h);
+      if (!ok || w != data.Length) throw new Win32Exception();
+    } finally { ClosePrinter(h); }
+  }
+}
+"@
+[RawPrn]::Send($env:VISOR_PRN_PRINTER, [IO.File]::ReadAllBytes($env:VISOR_PRN_FILE))
+`;
+
+function sendSocket(host, port, data) {
+  return new Promise((resolve, reject) => {
+    const s = net.connect({ host, port }, () => s.end(data));
+    s.setTimeout(8000, () => s.destroy(new Error(`Sin respuesta de ${host}:${port}`)));
+    s.on('data', () => {}); // respuestas de estado de la impresora: se descartan
+    s.on('error', reject);
+    s.on('close', (hadError) => { if (!hadError) resolve(`Enviado a ${host}:${port}`); });
+  });
+}
+
+ipcMain.handle('print-raw', async (_, { printer, host, port, data }) => {
+  const bytes = Buffer.from(data);
+  if (host !== undefined) {
+    if (!/^[\w.-]+$/.test(host) || !(port >= 1 && port <= 65535)) throw new Error('Dirección o puerto no válidos');
+    return sendSocket(host, port, bytes);
+  }
+  const known = (await win.webContents.getPrintersAsync()).some((p) => p.name === printer);
+  if (!known) throw new Error(`La impresora "${printer}" no está instalada`);
+  const file = path.join(os.tmpdir(), `visor-prn-${Date.now()}.prn`);
+  fs.writeFileSync(file, bytes);
+  try {
+    if (process.platform === 'win32') {
+      await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WIN_RAW, 'utf16le').toString('base64')],
+        { env: { ...process.env, VISOR_PRN_PRINTER: printer, VISOR_PRN_FILE: file } });
+      return `Enviado a ${printer}`;
+    }
+    await run('lp', ['-d', printer, '-o', 'raw', '-t', 'Visor PRN', file]);
+    return `Enviado a ${printer.replace(/_/g, ' ')}`;
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
+
+ipcMain.handle('save-prn', async (_, { name, data }) => {
+  fs.mkdirSync(jobsDir, { recursive: true });
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(jobsDir, name), filters: [{ name: 'Ticket ESC/POS', extensions: ['prn'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, Buffer.from(data));
+  return r.filePath;
+});
 
 let watchTimer;
 function watchJobs() {

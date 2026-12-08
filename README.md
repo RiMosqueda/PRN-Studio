@@ -8,6 +8,9 @@ Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS y Windo
   y se abre al instante en el visor.
 - **Cola de tickets**: lista todos los tickets recibidos (los más nuevos arriba), con su primera línea, hora, tamaño
   y largo en cm. Se actualiza sola, se navega con ↑/↓ y Supr manda un ticket a la papelera.
+- **Editor ESC/POS**: modifica el ticket como texto legible con vista previa en vivo, cópialo como hex, C#, JavaScript o
+  Python para llevarlo a tu código y guárdalo como `.prn`.
+- **Imprime en impresoras reales**: envía los bytes tal cual (RAW) a cualquier impresora instalada o a una impresora de red por IP.
 - Exporta el ticket a PNG.
 
 ## Instalación
@@ -35,6 +38,43 @@ Para que los `.prn` se abran siempre con la app:
 - **Visor** (centro): el ticket con su primera línea, hora, tamaño y largo. Zoom con − / + o **Ajustar** para verlo completo.
 - **Ajustes** (derecha): se muestran u ocultan con el botón de la esquina superior derecha. El indicador de la barra superior
   muestra si la impresora virtual está recibiendo.
+
+## Editar un ticket
+
+**Editar** (Cmd/Ctrl+E) abre el ticket como texto ESC/POS junto a la vista previa, que se actualiza mientras escribes:
+
+```text
+{ESC}@{ESC}a{1}{GS}!{17}MI TIENDA{GS}!{0}{LF}
+{ESC}a{0}Café americano{HT}2,50{LF}
+{ESC}d{3}{GS}V{66}{0}
+```
+
+- **Texto normal:** se escribe tal cual, con la tabla de caracteres activa (Ajustes → Caracteres, o `{ESC}t{n}` dentro del ticket).
+- **Controles:** por nombre entre llaves, como `{ESC}`, `{GS}`, `{FS}`, `{LF}`, `{HT}` o `{NUL}`.
+- **Bytes sueltos:** en decimal `{27}` o en hexadecimal `{x1B}`. La llave `{` se escribe `{{`.
+- **Imágenes y datos binarios largos:** aparecen como `{hex:…}`.
+- **Saltos de línea del texto:** solo sirven para ordenarlo. El salto de línea de la impresora es `{LF}`.
+- **Errores:** se marcan con su número de línea, y la vista previa se queda con la última versión válida.
+
+La conversión es exacta: abrir un ticket y guardarlo sin cambios produce los mismos bytes.
+
+Herramientas de la barra del editor:
+- **Insertar comando:** negrita, centrar, doble tamaño, fuente B, tablas de caracteres, código de barras, QR, cortar papel,
+  abrir el cajón… Si hay texto seleccionado, lo envuelve.
+- **Copiar:** el ticket como texto ESC/POS, hexadecimal, `byte[]` de C#, `Uint8Array` de JavaScript o `bytes` de Python.
+- **Guardar como** (Cmd/Ctrl+S) y **Descartar los cambios**.
+
+## Imprimir en una impresora real
+
+**Imprimir** (Cmd/Ctrl+P) envía los bytes ESC/POS del ticket, con tus cambios incluidos, sin convertirlos (RAW):
+
+| Destino | Cómo se envía |
+|---|---|
+| Impresora instalada (macOS) | `lp -o raw` a la cola de CUPS |
+| Impresora instalada (Windows) | API de la cola de impresión (winspool) con datos RAW, vía PowerShell |
+| Impresora de red | Directo a `IP:puerto` (normalmente 9100) |
+
+Elige una impresora térmica compatible con ESC/POS. Una impresora normal imprimiría los comandos como texto o basura.
 
 ## Impresora virtual
 
@@ -116,10 +156,10 @@ Para Apple Silicon, cambia `--x64` por `--arm64` (o `--universal` solo para macO
 
 | Archivo | Qué hace |
 |---|---|
-| `escpos.js` | Intérprete ESC/POS → lista de operaciones de dibujo (sin dependencias de UI; se prueba con Node) |
+| `escpos.js` | Intérprete ESC/POS → operaciones de dibujo, y conversión exacta bytes ⇄ texto editable (sin dependencias de UI; se prueba con Node) |
 | `renderer.js` | Dibuja el ticket en un canvas, la cola y los ajustes |
 | `styles.css` | Estilos de la interfaz (paleta blanca con acento azul, Funnel Sans/Display y DM Mono, incluidas localmente) |
-| `main.js` | Ventana de Electron, apertura de archivos, impresora virtual (servidor TCP) y cola (listar, leer, papelera, vigilar la carpeta) |
+| `main.js` | Ventana de Electron, apertura de archivos, impresora virtual (servidor TCP), cola, impresión RAW y guardar |
 | `preload.js` | Puente seguro entre la ventana y el proceso principal |
 | `test.js` | Autoprueba y generador del ticket de ejemplo |
 | `build/icon.svg` / `icon.png` | Icono de la app (fuente SVG y PNG de 1024 px que usa electron-builder para macOS y Windows) |

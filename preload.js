@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('prn', {
   setPrinter: (opts) => ipcRenderer.invoke('printer', opts),
   login: (on) => ipcRenderer.invoke('login', on),
   openJobs: () => ipcRenderer.invoke('open-jobs'),
+  printers: () => ipcRenderer.invoke('printers'),
+  printRaw: (opts) => ipcRenderer.invoke('print-raw', opts),
+  savePrn: (name, data) => ipcRenderer.invoke('save-prn', { name, data }),
   jobs: {
     list: () => ipcRenderer.invoke('jobs:list'),
     read: (p) => ipcRenderer.invoke('jobs:read', p),

@@ -118,6 +118,64 @@ body[data-panel="off"] .settings { visibility: hidden; }
 .empty h2 { font: 400 24px/1.2 var(--font-display); letter-spacing: -.02em; margin-bottom: 8px; }
 .empty p { color: var(--muted); margin-bottom: 20px; font-size: 15px; }
 
+/* Herramientas del visor */
+.viewer { position: relative; }
+.tool {
+  height: 32px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--bg);
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: transform var(--m-out) var(--ease), background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease);
+}
+.tool svg { width: 16px; height: 16px; }
+.tool .chev { width: 14px; height: 14px; margin-right: -4px; color: var(--muted); }
+.tool[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tool:disabled { opacity: .45; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .tool:not(:disabled):hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--ink) 45%, transparent); transition-duration: var(--m-in); }
+  .tool[aria-pressed="false"]:not(:disabled):hover, .tool:not([aria-pressed]):not(:disabled):hover { background: color-mix(in srgb, var(--ink) 4%, var(--bg)); }
+  .fit:hover { border-color: var(--line-strong); }
+}
+.tool:not(:disabled):active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.work.editing { grid-template-columns: minmax(340px, 48%) minmax(0, 1fr); }
+
+/* Editor */
+.editor { display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
+.editor__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.editor__bar select.field { width: auto; flex: 1; min-width: 0; }
+#src {
+  flex: 1; min-height: 0; resize: none; border: 0; margin: 0; padding: 16px; background: var(--bg); color: var(--ink);
+  font: 400 13px/1.65 var(--font-mono); white-space: pre; overflow: auto; tab-size: 4;
+}
+#src:focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
+.editor__status { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.editor__status[data-state="dirty"] { color: var(--action); }
+.editor__status[data-state="err"] { color: var(--err); }
+.editor__help { padding: 0 16px 10px; font-size: 13px; color: var(--muted); }
+
+/* Menú y ventana flotante */
+.menu { position: relative; }
+.menu__list, .pop {
+  position: absolute; z-index: 20; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(17, 17, 17, .14);
+}
+.menu__list { top: 38px; left: 0; min-width: 220px; padding: 6px; display: flex; flex-direction: column; }
+.menu__list button { text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 14px; }
+.menu__list button:hover, .menu__list button:focus-visible { background: var(--surface); }
+.pop { top: 48px; right: 12px; width: 340px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.pop .field { width: 100%; }
+.pop__net { display: grid; grid-template-columns: 1fr 96px; gap: 8px; }
+.stack { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
+.pop__note { font-size: 13px; color: var(--muted); }
+.pop__status:empty { display: none; }
+.pop__status { font-size: 13px; }
+.pop__status[data-state="ok"] { color: var(--ok); }
+.pop__status[data-state="err"] { color: var(--err); }
+.pop .btn { justify-content: center; }
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; padding: 10px 16px; border-radius: var(--r-sm);
+  background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: 0 8px 24px rgba(17, 17, 17, .2);
+}
+
 /* Ajustes */
 .settings { border-left: 1px solid var(--line); overflow: hidden; }
 .settings__body { overflow-y: auto; flex: 1; padding: 4px 20px 24px; }

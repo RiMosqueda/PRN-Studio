@@ -1,8 +1,9 @@
 /* global ESCPOS, JsBarcode, qrcode */
 const DEF = { width: 512, dpi: 180, margin: 28, codepage: 'cp437', fit: true, zoom: 1.5, font: '"Courier New", monospace',
-  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true };
+  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true,
+  prTarget: '', prHost: '', prPort: 9100 }; // pr*: última impresora usada al imprimir
 let cfg = { ...DEF, ...JSON.parse(localStorage.getItem('cfg') || '{}') };
-let cur = null; // { name, path, bytes } del ticket en pantalla
+let cur = null; // { name, path, bytes, orig } del ticket en pantalla; orig = bytes sin editar
 let shownZoom = 1;
 const api = window.prn; // solo existe dentro de Electron
 const $ = (id) => document.getElementById(id);
@@ -24,7 +25,13 @@ function syncForm() {
   $('panelBtn').setAttribute('aria-pressed', cfg.panel);
   $('panelBtn').setAttribute('aria-label', cfg.panel ? 'Ocultar ajustes' : 'Mostrar ajustes');
 }
-function save() { localStorage.setItem('cfg', JSON.stringify(cfg)); syncForm(); render(); printer(); }
+function save() {
+  localStorage.setItem('cfg', JSON.stringify(cfg));
+  syncForm();
+  if (editing && srcCp !== cfg.codepage) { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(cur.bytes, srcCp); } // el texto depende de la tabla
+  render();
+  printer();
+}
 
 for (const k of FORM_KEYS) {
   $(k).addEventListener('change', (e) => {
@@ -60,6 +67,7 @@ async function printer() {
 if (api) {
   $('vbox').hidden = false;
   $('chip').hidden = false;
+  $('printBtn').hidden = false;
   $('chip').onclick = () => { cfg.panel = true; save(); $('vprinter').focus(); };
   $('vjobs').onclick = () => api.openJobs();
   // El inicio con el sistema lo guarda el sistema operativo, no localStorage.
@@ -69,10 +77,20 @@ if (api) {
 
 /* ---------- Abrir archivos ---------- */
 function show(name, bytes, path = null) {
-  cur = { name, bytes, path };
-  $('png').disabled = false;
+  if (dirty() && !confirm('El ticket tiene cambios sin guardar. ¿Descartarlos?')) { markSelected(); return; }
+  cur = { name, bytes, path, orig: bytes };
+  $('png').disabled = $('editBtn').disabled = $('printBtn').disabled = false;
+  if (editing) { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(bytes, srcCp); editStatus(); }
   render();
   markSelected();
+}
+function closeDoc() {
+  setEditing(false);
+  cur = null;
+  $('png').disabled = $('editBtn').disabled = $('printBtn').disabled = true;
+  $('docName').textContent = 'Sin ticket abierto';
+  $('docMeta').textContent = '';
+  render();
 }
 async function loadFile(file) { show(file.name, new Uint8Array(await file.arrayBuffer())); }
 for (const id of ['open', 'open2']) $(id).onclick = () => $('input').click();
@@ -80,7 +98,10 @@ $('input').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]
 document.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drag'); });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) stage.classList.remove('drag'); });
 document.addEventListener('drop', (e) => { e.preventDefault(); stage.classList.remove('drag'); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
-api?.onOpen((f) => show(f.name, new Uint8Array(f.data), f.path)); // Finder, doble clic o ticket recibido
+api?.onOpen((f) => { // Finder, doble clic o ticket recibido
+  if (dirty()) return toast('Llegó un ticket nuevo a la cola'); // no pisar una edición en curso
+  show(f.name, new Uint8Array(f.data), f.path);
+});
 
 $('png').onclick = () => canvas.toBlob((blob) => {
   const a = document.createElement('a');
@@ -222,7 +243,7 @@ async function openJob(j) {
 }
 async function trash(paths) {
   await api.jobs.trash(paths);
-  if (cur?.path && paths.includes(cur.path)) { cur = null; $('png').disabled = true; $('docName').textContent = 'Sin ticket abierto'; $('docMeta').textContent = ''; render(); }
+  if (cur?.path && paths.includes(cur.path)) { cur.orig = cur.bytes; closeDoc(); }
   refreshJobs();
 }
 
@@ -258,6 +279,172 @@ $('qClear').onclick = () => {
   if (jobs.length && confirm(`¿Mover los ${jobs.length} tickets de la cola a la papelera?`)) trash(jobs.map((j) => j.path));
 };
 api?.jobs.onChange(refreshJobs);
+
+/* ---------- Editor ESC/POS ---------- */
+let editing = false, srcCp = cfg.codepage, parseTimer, panelBeforeEdit = false;
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+function dirty() { return !!cur && cur.bytes !== cur.orig && !same(cur.bytes, cur.orig); }
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2400);
+}
+
+function setEditing(on) {
+  if (on && !cur) return;
+  editing = on;
+  $('editor').hidden = !on;
+  $('work').classList.toggle('editing', on);
+  $('editBtn').setAttribute('aria-pressed', on);
+  // Más espacio para editar: los ajustes se ocultan mientras tanto y vuelven al salir.
+  if (on && cfg.panel) { panelBeforeEdit = true; cfg.panel = false; syncForm(); }
+  if (!on && panelBeforeEdit) { panelBeforeEdit = false; cfg.panel = true; syncForm(); }
+  if (on) { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(cur.bytes, srcCp); editStatus(); $('src').focus(); $('src').setSelectionRange(0, 0); }
+  if (cur) render();
+}
+function editStatus(error) {
+  const st = $('srcStatus');
+  if (error) { st.dataset.state = 'err'; st.textContent = error; return; }
+  st.dataset.state = dirty() ? 'dirty' : '';
+  st.textContent = `${dirty() ? 'Modificado, sin guardar' : 'Sin cambios'} · ${cur.bytes.length.toLocaleString('es')} bytes`;
+}
+$('editBtn').onclick = () => setEditing(!editing);
+$('src').addEventListener('input', () => {
+  clearTimeout(parseTimer);
+  parseTimer = setTimeout(() => {
+    try { cur.bytes = ESCPOS.toBytes($('src').value, srcCp); editStatus(); render(); }
+    catch (e) { editStatus(e.message); } // la vista previa se queda con la última versión válida
+  }, 200);
+});
+
+// [nombre, texto antes, texto después]; con "después" envuelve la selección (o la palabra "texto").
+const SNIPPETS = [
+  ['Inicializar impresora', '{ESC}@'],
+  ['Alinear a la izquierda', '{ESC}a{0}'], ['Centrar', '{ESC}a{1}'], ['Alinear a la derecha', '{ESC}a{2}'],
+  ['Negrita', '{ESC}E{1}', '{ESC}E{0}'], ['Subrayado', '{ESC}-{1}', '{ESC}-{0}'], ['Invertido (blanco sobre negro)', '{GS}B{1}', '{GS}B{0}'],
+  ['Doble alto y ancho', '{GS}!{17}', '{GS}!{0}'], ['Doble ancho', '{GS}!{16}', '{GS}!{0}'], ['Doble alto', '{GS}!{1}', '{GS}!{0}'],
+  ['Fuente B (pequeña)', '{ESC}M{1}', '{ESC}M{0}'],
+  ['Salto de línea', '{LF}\n'], ['Avanzar 3 líneas', '{ESC}d{3}\n'],
+  ['Tabla PC850 (multilingüe)', '{ESC}t{2}'], ['Tabla WPC1252 (Windows)', '{ESC}t{16}'], ['Tabla PC858 (con €)', '{ESC}t{19}'],
+  ['Código de barras CODE128', '{GS}H{2}{GS}h{80}{GS}w{2}{GS}k{73}{10}{{B12345678{LF}\n'],
+  ['Código QR', '{GS}(k{3}{0}{49}{67}{6}{GS}(k{3}{0}{49}{69}{49}{GS}(k{21}{0}{49}{80}{48}https://ejemplo.mx{GS}(k{3}{0}{49}{81}{48}{LF}\n'],
+  ['Cortar papel', '{ESC}d{3}{GS}V{66}{0}\n'], ['Abrir cajón de dinero', '{ESC}p{0}{25}{250}'],
+];
+SNIPPETS.forEach(([label], i) => $('insert').add(new Option(label, i)));
+$('insert').onchange = (e) => {
+  const sn = SNIPPETS[e.target.value];
+  e.target.value = '';
+  if (!sn) return;
+  const ta = $('src'), a = ta.selectionStart, z = ta.selectionEnd, sel = ta.value.slice(a, z), [, before, after] = sn;
+  const mid = after !== undefined ? sel || 'texto' : sel;
+  ta.focus();
+  ta.setSelectionRange(a, z);
+  // insertText conserva el deshacer (Cmd/Ctrl+Z) del área de texto
+  if (!document.execCommand('insertText', false, before + mid + (after ?? ''))) ta.setRangeText(before + mid + (after ?? ''), a, z, 'end');
+  if (after !== undefined && !sel) ta.setSelectionRange(a + before.length, a + before.length + mid.length);
+  ta.dispatchEvent(new Event('input'));
+};
+
+// Copiar como…: para pegar el ticket en tu propio código
+const hx = (v) => v.toString(16).padStart(2, '0');
+const rows = (arr, per) => Array.from({ length: Math.ceil(arr.length / per) }, (_, k) => arr.slice(k * per, k * per + per));
+const FORMATS = {
+  text: ['Texto ESC/POS', () => (editing ? $('src').value : ESCPOS.toText(cur.bytes, cfg.codepage))],
+  hex: ['hexadecimal', (b) => rows([...b].map((v) => hx(v).toUpperCase()), 16).map((l) => l.join(' ')).join('\n')],
+  cs: ['C#', (b) => `byte[] ticket = {\n${rows([...b].map((v) => '0x' + hx(v).toUpperCase()), 16).map((l) => '    ' + l.join(', ')).join(',\n')}\n};`],
+  js: ['JavaScript', (b) => `const ticket = new Uint8Array([\n${rows([...b].map((v) => '0x' + hx(v)), 16).map((l) => '  ' + l.join(', ')).join(',\n')}\n]);`],
+  py: ['Python', (b) => `ticket = bytes.fromhex(\n${rows([...b].map(hx), 32).map((l) => `    "${l.join('')}"`).join('\n')}\n)`],
+};
+async function copyAs(fmt) {
+  const [label, f] = FORMATS[fmt], txt = f(cur.bytes);
+  try { await navigator.clipboard.writeText(txt); }
+  catch { const t = Object.assign(document.createElement('textarea'), { value: txt }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  toast(`Copiado como ${label} · ${cur.bytes.length.toLocaleString('es')} bytes`);
+}
+function closeMenus() {
+  $('copyMenu').hidden = true; $('copyBtn').setAttribute('aria-expanded', false);
+  $('printPop').hidden = true; $('printBtn').setAttribute('aria-expanded', false);
+}
+$('copyBtn').onclick = () => {
+  const open = $('copyMenu').hidden;
+  closeMenus();
+  $('copyMenu').hidden = !open; $('copyBtn').setAttribute('aria-expanded', open);
+  if (open) $('copyMenu').querySelector('button').focus();
+};
+$('copyMenu').onclick = (e) => { const b = e.target.closest('[data-fmt]'); if (b) { closeMenus(); copyAs(b.dataset.fmt); $('copyBtn').focus(); } };
+$('copyMenu').addEventListener('keydown', (e) => {
+  const items = [...$('copyMenu').querySelectorAll('button')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+});
+
+async function saveAs() {
+  if (!cur) return;
+  const name = cur.name.replace(/(-editado)?\.[^.]*$/, '') + '-editado.prn';
+  if (!api) { // navegador: descarga
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([cur.bytes])), download: name });
+    a.click();
+    return;
+  }
+  const p = await api.savePrn(name, cur.bytes);
+  if (!p) return;
+  cur.orig = cur.bytes;
+  cur.name = p.split(/[\\/]/).pop();
+  cur.path = p;
+  editStatus(); render(); refreshJobs();
+  toast(`Guardado: ${cur.name}`);
+}
+$('saveBtn').onclick = saveAs;
+$('revertBtn').onclick = () => {
+  if (!dirty() || !confirm('¿Descartar los cambios y volver al ticket original?')) return;
+  cur.bytes = cur.orig;
+  $('src').value = ESCPOS.toText(cur.bytes, srcCp);
+  editStatus(); render();
+};
+
+/* ---------- Imprimir en una impresora real (RAW) ---------- */
+async function openPrint() {
+  if (!cur || !api) return;
+  const open = $('printPop').hidden;
+  closeMenus();
+  if (!open) return $('printBtn').focus();
+  $('printPop').hidden = false; $('printBtn').setAttribute('aria-expanded', true);
+  $('printStatus').textContent = '';
+  const list = await api.printers().catch(() => []);
+  const sel = $('printer'), def = list.find((p) => p.isDefault);
+  sel.replaceChildren(...list.map((p) => new Option(p.label + (p.isDefault ? ' (predeterminada)' : ''), 'p:' + p.name)), new Option('Impresora de red (IP)…', 'net'));
+  sel.value = [...sel.options].some((o) => o.value === cfg.prTarget) ? cfg.prTarget : def ? 'p:' + def.name : sel.options[0].value;
+  $('netHost').value = cfg.prHost; $('netPort').value = cfg.prPort;
+  $('netRow').hidden = sel.value !== 'net';
+  sel.focus();
+}
+$('printBtn').onclick = openPrint;
+$('printer').onchange = (e) => { $('netRow').hidden = e.target.value !== 'net'; };
+$('printGo').onclick = async () => {
+  const sel = $('printer').value, st = $('printStatus'), go = $('printGo');
+  const opts = sel === 'net' ? { host: $('netHost').value.trim(), port: Number($('netPort').value) } : { printer: sel.slice(2) };
+  if (sel === 'net' && !opts.host) { st.dataset.state = 'err'; st.textContent = 'Escribe la dirección IP de la impresora.'; return $('netHost').focus(); }
+  cfg.prTarget = sel;
+  if (sel === 'net') { cfg.prHost = opts.host; cfg.prPort = opts.port; }
+  localStorage.setItem('cfg', JSON.stringify(cfg));
+  go.disabled = true; st.dataset.state = ''; st.textContent = 'Enviando…';
+  try { st.textContent = await api.printRaw({ ...opts, data: cur.bytes }); st.dataset.state = 'ok'; }
+  catch (e) { st.dataset.state = 'err'; st.textContent = e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+  finally { go.disabled = false; }
+};
+
+document.addEventListener('mousedown', (e) => {
+  if (!e.target.closest('#printPop, #printBtn, #copyMenu, #copyBtn')) closeMenus();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (!$('printPop').hidden || !$('copyMenu').hidden)) { closeMenus(); return; }
+  if (!(e.metaKey || e.ctrlKey) || !cur) return;
+  const k = e.key.toLowerCase();
+  if (k === 'e') { e.preventDefault(); setEditing(!editing); }
+  else if (k === 'p' && api) { e.preventDefault(); openPrint(); }
+  else if (k === 's' && editing) { e.preventDefault(); saveAs(); }
+});
 
 syncForm();
 render();

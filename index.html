@@ -19,6 +19,12 @@
   <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 18V6a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 12h12"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 14h10v6H7z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-1" transform="translate(0 -4)"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></symbol>
 </svg>
 
 <header class="top">
@@ -44,6 +50,8 @@
   <main class="pane viewer">
     <div class="pane__head">
       <div class="doc"><h1 id="docName">Sin ticket abierto</h1><p id="docMeta"></p></div>
+      <button class="tool" id="editBtn" aria-pressed="false" disabled title="Editar el ticket (Cmd/Ctrl+E)"><svg><use href="#i-edit"/></svg>Editar</button>
+      <button class="tool" id="printBtn" aria-expanded="false" aria-controls="printPop" disabled hidden title="Imprimir en una impresora real (Cmd/Ctrl+P)"><svg><use href="#i-print"/></svg>Imprimir</button>
       <div class="zoom">
         <button class="icon-btn" id="zoomOut" aria-label="Alejar"><svg><use href="#i-minus"/></svg></button>
         <output id="zoomLabel">100%</output>
@@ -51,6 +59,37 @@
         <button class="fit" id="fitBtn" aria-pressed="true">Ajustar</button>
       </div>
     </div>
+    <div class="pop" id="printPop" role="dialog" aria-label="Imprimir el ticket" hidden>
+      <label class="stack"><span>Impresora</span><select class="field" id="printer"></select></label>
+      <div class="pop__net" id="netRow" hidden>
+        <label class="stack"><span>Dirección IP</span><input class="field" id="netHost" placeholder="192.168.1.50" spellcheck="false"></label>
+        <label class="stack"><span>Puerto</span><input class="field" type="number" id="netPort" min="1" max="65535"></label>
+      </div>
+      <p class="pop__note">Se envían los bytes ESC/POS tal cual (RAW). Elige una impresora térmica compatible con ESC/POS.</p>
+      <p class="pop__status" id="printStatus" role="status"></p>
+      <button class="btn btn--primary" id="printGo"><svg><use href="#i-print"/></svg>Imprimir</button>
+    </div>
+    <div class="work" id="work">
+    <section class="editor" id="editor" aria-label="Editor ESC/POS" hidden>
+      <div class="editor__bar">
+        <select class="field" id="insert" aria-label="Insertar comando"><option value="">Insertar comando…</option></select>
+        <div class="menu">
+          <button class="tool" id="copyBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="copyMenu"><svg><use href="#i-copy"/></svg>Copiar<svg class="chev"><use href="#i-chev"/></svg></button>
+          <div class="menu__list" id="copyMenu" role="menu" hidden>
+            <button role="menuitem" data-fmt="text">Texto ESC/POS</button>
+            <button role="menuitem" data-fmt="hex">Hexadecimal</button>
+            <button role="menuitem" data-fmt="cs">C# (byte[])</button>
+            <button role="menuitem" data-fmt="js">JavaScript (Uint8Array)</button>
+            <button role="menuitem" data-fmt="py">Python (bytes)</button>
+          </div>
+        </div>
+        <button class="icon-btn" id="saveBtn" aria-label="Guardar como… (Cmd/Ctrl+S)" title="Guardar como… (Cmd/Ctrl+S)"><svg><use href="#i-save"/></svg></button>
+        <button class="icon-btn" id="revertBtn" aria-label="Descartar los cambios" title="Descartar los cambios"><svg><use href="#i-undo"/></svg></button>
+      </div>
+      <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Contenido del ticket en texto ESC/POS"></textarea>
+      <p class="editor__status" id="srcStatus" role="status"></p>
+      <p class="editor__help">Texto tal cual · comandos entre llaves: {ESC} {GS} {LF} · bytes: {27} o {x1B} · “{” se escribe “{{” · los saltos de línea solo ordenan el texto</p>
+    </section>
     <div class="stage" id="stage">
       <div class="empty" id="empty">
         <div>
@@ -60,6 +99,7 @@
           <button class="btn btn--secondary" id="open2"><svg><use href="#i-open"/></svg>Elegir un .prn</button>
         </div>
       </div>
+    </div>
     </div>
   </main>
 

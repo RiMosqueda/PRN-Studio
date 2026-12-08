@@ -254,7 +254,144 @@
     return { width: W, height: y, ops, log: [...log] };
   }
 
-  const api = { layout, CODEPAGES };
+  /* ---------- Texto ESC/POS editable, ida y vuelta sin pérdida ----------
+     Texto normal tal cual; controles como {ESC} {GS} {LF}; bytes como {27} o {x1B}; "{" se escribe "{{";
+     datos binarios largos como {hex:1B40...}. Los saltos de línea del texto son solo visuales (se ignoran). */
+  const CTRL = ['NUL', 'SOH', 'STX', 'ETX', 'EOT', 'ENQ', 'ACK', 'BEL', 'BS', 'HT', 'LF', 'VT', 'FF', 'CR', 'SO', 'SI',
+    'DLE', 'DC1', 'DC2', 'DC3', 'DC4', 'NAK', 'SYN', 'ETB', 'CAN', 'EM', 'SUB', 'ESC', 'FS', 'GS', 'RS', 'US'];
+  const NAMES = Object.fromEntries(CTRL.map((s, i) => [s, i]));
+  // Parámetros de longitud fija tras ESC/GS/FS + letra; se muestran como números.
+  const ARGS = {
+    0x1b: { '@': 0, '!': 1, ' ': 1, '$': 2, '\\': 2, '-': 1, E: 1, G: 1, M: 1, a: 1, 2: 0, 3: 1, J: 1, d: 1, t: 1, R: 1, '%': 1,
+      '?': 1, '=': 1, r: 1, U: 1, e: 1, u: 1, C: 1, T: 1, V: 1, '{': 1, W: 8, L: 0, S: 0, v: 0, '<': 0, i: 0, m: 0, p: 3, c: 2 },
+    0x1d: { '!': 1, B: 1, L: 2, W: 2, H: 1, h: 1, w: 1, f: 1, '/': 1, P: 2, $: 2, '\\': 2, b: 1, a: 1, r: 1, I: 1, T: 1, E: 1, C: 1 },
+    0x1c: { p: 2, '.': 0, '&': 0, '!': 1, '-': 1, C: 1, S: 2, W: 1 },
+  };
+  const isText = (ch) => ch === ' ' || /[\p{L}\p{N}\p{P}\p{S}]/u.test(ch);
+  // La tabla de caracteres cambia con ESC t n y vuelve a la inicial con ESC @; mismo criterio en ambos sentidos.
+  function nextCp(tail, cp, start) {
+    const L = tail.length;
+    if (L >= 3 && tail[L - 3] === 0x1b && tail[L - 2] === 0x74 && ESC_T[tail[L - 1]]) return ESC_T[tail[L - 1]];
+    if (L >= 2 && tail[L - 2] === 0x1b && tail[L - 1] === 0x40) return start;
+    return cp;
+  }
+
+  function toText(bytes, cp) {
+    const n = bytes.length, cps = new Array(n);
+    for (let j = 0, cur = cp; j < n; j++) { cps[j] = cur; cur = nextCp(bytes.subarray(Math.max(0, j - 2), j + 1), cur, cp); }
+    let out = '', i = 0;
+    const chr = (j) => {
+      const b = bytes[j];
+      if (b === 0x7b) return '{{';
+      if (b >= 0x20 && b < 0x7f) return String.fromCharCode(b);
+      if (b >= 0x80 && isText(table(cps[j])[b - 0x80])) return table(cps[j])[b - 0x80];
+      return b < 0x20 ? `{${CTRL[b]}}` : `{${b}}`;
+    };
+    const num = (k) => { let s = ''; for (const e = Math.min(n, i + k); i < e; i++) s += `{${bytes[i]}}`; return s; };
+    const data = (len) => { // datos variables: hex si son binarios y largos, si no texto
+      const end = Math.min(n, i + Math.max(0, len)), seg = bytes.subarray(i, end);
+      const bin = seg.reduce((a, b) => a + (b < 0x20 || b > 0x7e ? 1 : 0), 0);
+      if (seg.length > 32 && bin > seg.length * 0.3) {
+        i = end;
+        let h = '';
+        for (let k = 0; k < seg.length; k += 32) h += '\n' + [...seg.subarray(k, k + 32)].map((v) => v.toString(16).padStart(2, '0').toUpperCase()).join('');
+        return `{hex:${h}\n}\n`;
+      }
+      let s = '';
+      while (i < end) s += chr(i++);
+      return s;
+    };
+    while (i < n) {
+      const b = bytes[i];
+      if ((b === 0x1b || b === 0x1d || b === 0x1c) && i + 1 < n) {
+        const k = String.fromCharCode(bytes[i + 1]);
+        out += `{${CTRL[b]}}` + chr(i + 1);
+        i += 2;
+        const fixed = ARGS[b][k];
+        if (fixed !== undefined) out += num(fixed);
+        else if (b === 0x1d && k === 'V') out += num(bytes[i] === 65 || bytes[i] === 66 ? 2 : 1);
+        else if (b === 0x1b && k === 'D') { while (i < n && bytes[i] !== 0) out += num(1); out += num(1); }
+        else if (b === 0x1b && k === '*') { const m = bytes[i], cols = bytes[i + 1] | (bytes[i + 2] << 8); out += num(3) + data(cols * (m >= 32 ? 3 : 1)); }
+        else if (b === 0x1b && k === '&') {
+          const y = bytes[i], c1 = bytes[i + 1], c2 = bytes[i + 2];
+          out += num(3);
+          for (let c = c1; c <= c2 && i < n; c++) { const x = bytes[i]; out += num(1) + data(x * y); }
+        } else if (b === 0x1d && k === 'k') {
+          const m = bytes[i];
+          out += num(1);
+          if (m <= 6) { let e = i; while (e < n && bytes[e] !== 0) e++; out += data(e - i) + num(1); }
+          else { const len = bytes[i]; out += num(1) + data(len); }
+        } else if (b === 0x1d && k === 'v') {
+          const wb = bytes[i + 2] | (bytes[i + 3] << 8), h = bytes[i + 4] | (bytes[i + 5] << 8);
+          out += chr(i++) + num(5) + data(wb * h);
+        } else if (b === 0x1d && k === '(') {
+          const len = bytes[i + 1] | (bytes[i + 2] << 8);
+          out += chr(i++) + num(2) + num(Math.min(3, len)) + data(len - 3);
+        } else if (b === 0x1d && k === '8') {
+          const len = bytes[i + 1] | (bytes[i + 2] << 8) | (bytes[i + 3] << 16) | (bytes[i + 4] << 24);
+          out += chr(i++) + num(4) + num(Math.min(3, len)) + data(len - 3);
+        } else if (b === 0x1d && k === '*') { const x = bytes[i], y = bytes[i + 1]; out += num(2) + data(x * y * 8); }
+        else if (b === 0x1c && k === 'q') {
+          const imgs = bytes[i];
+          out += num(1);
+          for (let q = 0; q < imgs && i < n; q++) { const x = bytes[i] | (bytes[i + 1] << 8), y = bytes[i + 2] | (bytes[i + 3] << 8); out += num(4) + data(x * y * 8); }
+        }
+        // Comando desconocido: lo que sigue se muestra tal cual (sigue siendo sin pérdida).
+        if ((b === 0x1d && k === 'V') || (b === 0x1b && (k === 'd' || k === 'J'))) out += '\n';
+      } else if (b === 0x10 && [0x04, 0x05, 0x14].includes(bytes[i + 1])) {
+        out += '{DLE}' + chr(i + 1);
+        i += 2;
+        out += num(bytes[i - 1] === 0x14 ? 3 : 1);
+      } else {
+        out += chr(i++);
+        if (b === 0x0a) out += '\n';
+      }
+    }
+    return out;
+  }
+
+  function toBytes(text, cp) {
+    const out = [], rev = {};
+    let cur = cp, i = 0, line = 1;
+    const revOf = (c) => (rev[c] ??= new Map([...table(c)].map((ch, k) => [ch, k + 0x80])));
+    const err = (m) => { throw new Error(`Línea ${line}: ${m}`); };
+    const push = (b) => { out.push(b); cur = nextCp(out.slice(-3), cur, cp); };
+    while (i < text.length) {
+      const c = text[i];
+      if (c === '\n') { line++; i++; continue; }
+      if (c === '\r') { i++; continue; }
+      if (c === '{') {
+        if (text[i + 1] === '{') { push(0x7b); i += 2; continue; }
+        const e = text.indexOf('}', i);
+        if (e < 0) err('falta cerrar la llave "}"');
+        const raw = text.slice(i + 1, e), tok = raw.trim();
+        if (/^hex:/i.test(tok)) {
+          const h = tok.slice(4).replace(/\s+/g, '');
+          if (!/^([0-9a-f]{2})*$/i.test(h)) err('bloque {hex:…} con caracteres que no son hexadecimales');
+          for (let k = 0; k < h.length; k += 2) push(parseInt(h.slice(k, k + 2), 16));
+        } else if (/^\d+$/.test(tok)) {
+          if (+tok > 255) err(`{${tok}} es mayor que 255`);
+          push(+tok);
+        } else if (/^x[0-9a-f]{2}$/i.test(tok)) push(parseInt(tok.slice(1), 16));
+        else if (tok.toUpperCase() in NAMES) push(NAMES[tok.toUpperCase()]);
+        else err(`no conozco {${tok}}`);
+        line += (raw.match(/\n/g) || []).length;
+        i = e + 1;
+        continue;
+      }
+      const code = c.codePointAt(0);
+      if (code >= 0x20 && code < 0x7f) push(code);
+      else {
+        const b = revOf(cur).get(c);
+        if (b === undefined) err(`"${c}" no existe en la tabla ${CODEPAGES[cur] || cur}; usa {número} o cambia la tabla`);
+        push(b);
+      }
+      i += c.length;
+    }
+    return Uint8Array.from(out);
+  }
+
+  const api = { layout, toText, toBytes, CODEPAGES };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ESCPOS = api;
 })(this);

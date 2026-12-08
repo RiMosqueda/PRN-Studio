@@ -1,7 +1,7 @@
 // Autoprueba del intérprete + genera ejemplos/ejemplo.prn para probar la app.
 const assert = require('assert');
 const fs = require('fs');
-const { layout } = require('./escpos');
+const { layout, toText, toBytes } = require('./escpos');
 const libs = { JsBarcode: require('jsbarcode'), qrcode: require('qrcode-generator') };
 
 const ESC = 0x1b, GS = 0x1d, LF = 0x0a;
@@ -45,6 +45,22 @@ assert.strictEqual(r.ops.at(-1).type, 'cut');
 assert(r.ops.filter((o) => o.c === '.').every((o) => o.w === 9), 'fuente B 9 dots');
 
 for (const cp of ['cp437', 'cp850', 'cp858', 'cp1252']) layout(Uint8Array.from({ length: 256 }, (_, k) => k), { width: 512, dpi: 180, codepage: cp }, libs);
+
+// Texto ESC/POS editable: ida y vuelta sin pérdida
+const src = toText(bytes, 'cp437');
+assert.deepStrictEqual(toBytes(src, 'cp437'), bytes, 'ida y vuelta del ejemplo');
+assert(src.includes('{ESC}a{1}') && src.includes('Calle Pequeña 12{LF}') && src.includes('{GS}V{66}{0}') && src.includes('{hex:'), 'texto legible');
+let seed = 7;
+const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+for (const cp of ['cp437', 'cp850', 'cp858', 'cp1252']) {
+  for (let k = 0; k < 200; k++) {
+    const b = Uint8Array.from({ length: 1 + Math.floor(rnd() * 300) }, () => Math.floor(rnd() * 256));
+    assert.deepStrictEqual(toBytes(toText(b, cp), cp), b, `ida y vuelta aleatoria ${cp}`);
+  }
+}
+assert.deepStrictEqual(toBytes('{ESC}@{ESC}t{19}Total 5€{LF}', 'cp437'), Uint8Array.from([27, 64, 27, 116, 19, ...t('Total 5€'), 10]), 'ESC t cambia la tabla');
+assert.throws(() => toBytes('hola {FOO}', 'cp437'), /no conozco \{FOO\}/);
+assert.throws(() => toBytes('a\nb €', 'cp437'), /Línea 2/);
 
 fs.mkdirSync(__dirname + '/ejemplos', { recursive: true });
 fs.writeFileSync(__dirname + '/ejemplos/ejemplo.prn', bytes);
