@@ -62,7 +62,7 @@ function openFile(p) {
   if (!ready) return;
   pending = null;
   try {
-    win.webContents.send('open-file', { name: path.basename(p), data: fs.readFileSync(p) });
+    win.webContents.send('open-file', { name: path.basename(p), path: p, data: fs.readFileSync(p) });
   } catch (e) {
     dialog.showErrorBox('No se pudo abrir el archivo', `${p}\n${e.message}`);
   }
@@ -115,9 +115,36 @@ ipcMain.handle('printer', (_, opts) => startPrinter(opts));
 ipcMain.handle('login', (_, on) => setLogin(on));
 ipcMain.handle('open-jobs', () => { fs.mkdirSync(jobsDir, { recursive: true }); return shell.openPath(jobsDir); });
 
+// Cola de tickets: la carpeta jobsDir. Solo se lee o se borra lo que está dentro de ella.
+const inJobs = (p) => typeof p === 'string' && path.dirname(path.resolve(p)) === jobsDir && /\.prn$/i.test(p);
+ipcMain.handle('jobs:list', () => {
+  const out = [];
+  for (const name of fs.existsSync(jobsDir) ? fs.readdirSync(jobsDir) : []) {
+    const p = path.join(jobsDir, name);
+    if (!inJobs(p)) continue;
+    try { const st = fs.statSync(p); out.push({ path: p, name, mtime: st.mtimeMs, size: st.size }); } catch { /* borrado mientras se listaba */ }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime);
+});
+ipcMain.handle('jobs:read', (_, p) => {
+  if (!inJobs(p)) throw new Error('El archivo no está en la cola');
+  return fs.readFileSync(p);
+});
+// A la papelera, no borrado definitivo: se puede recuperar desde Finder/Explorador.
+ipcMain.handle('jobs:trash', async (_, paths) => { for (const p of paths) if (inJobs(p)) await shell.trashItem(p); });
+
+let watchTimer;
+function watchJobs() {
+  fs.mkdirSync(jobsDir, { recursive: true });
+  fs.watch(jobsDir, () => {
+    clearTimeout(watchTimer);
+    watchTimer = setTimeout(() => win && ready && win.webContents.send('jobs:changed'), 200);
+  });
+}
+
 // macOS: doble clic / "Abrir con" en Finder; puede llegar antes de que la app esté lista.
 app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); });
-app.whenReady().then(() => createWindow(atLogin));
+app.whenReady().then(() => { watchJobs(); createWindow(atLogin); });
 app.on('activate', () => { if (!win) createWindow(); });
 // En macOS la app sigue viva sin ventanas para seguir recibiendo trabajos; se cierra con Cmd+Q.
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

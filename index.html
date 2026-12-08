@@ -4,77 +4,121 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
 <title>Visor PRN</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 13px -apple-system, system-ui, sans-serif; display: flex; height: 100vh; background: #3a3d42; color: #222; }
-  aside { width: 270px; flex: none; background: #f4f4f5; padding: 14px; overflow-y: auto; border-right: 1px solid #ccc; }
-  h1 { font-size: 15px; margin: 0 0 12px; }
-  h2 { font-size: 12px; text-transform: uppercase; color: #666; margin: 18px 0 6px; }
-  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
-  input[type=number] { width: 80px; } select { max-width: 150px; }
-  button { width: 100%; padding: 7px; margin: 4px 0; cursor: pointer; }
-  #file { font-size: 12px; color: #555; word-break: break-all; }
-  #log { font-size: 11px; color: #a33; padding-left: 16px; margin: 4px 0; }
-  main { flex: 1; overflow: auto; padding: 30px; }
-  main.drag { outline: 3px dashed #8cf; outline-offset: -10px; }
-  canvas { display: block; margin: 0 auto; box-shadow: 0 4px 18px #0008; }
-  #empty { color: #ccc; font-size: 16px; margin-top: 30vh; text-align: center; }
-</style>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/funnel-display/index.css">
+<link rel="stylesheet" href="node_modules/@fontsource-variable/funnel-sans/index.css">
+<link rel="stylesheet" href="node_modules/@fontsource/dm-mono/400.css">
+<link rel="stylesheet" href="node_modules/@fontsource/dm-mono/500.css">
+<link rel="stylesheet" href="styles.css">
 </head>
-<body>
-<aside>
-  <h1>Visor de tickets PRN</h1>
-  <button id="open">Abrir archivo .prn…</button>
-  <input type="file" id="input" hidden>
-  <button id="png" disabled>Exportar PNG</button>
-  <div id="file"></div>
+<body data-panel="on">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V6a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v3"/><path d="M4 19h14.5l2.5-8H7z"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2m-7 0 1 12h8l1-12"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 18V6a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 12h12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></symbol>
+</svg>
 
-  <h2>Impresora</h2>
-  <label>Modelo
-    <select id="preset">
-      <option value="512,180,28">SRP-350plusIII 80mm</option>
-      <option value="360,180,26">SRP-350plusIII 58mm</option>
-      <option value="576,203,16">Genérica 80mm 203dpi</option>
-      <option value="384,203,32">Genérica 58mm 203dpi</option>
-      <option value="">Personalizado</option>
-    </select>
-  </label>
-  <label>Ancho de impresión (dots) <input type="number" id="width" min="100" max="2000"></label>
-  <label>Resolución (dpi) <input type="number" id="dpi" min="100" max="600"></label>
-  <label>Margen del papel (dots) <input type="number" id="margin" min="0" max="200"></label>
-  <label>Tabla de caracteres <select id="codepage"></select></label>
+<header class="top">
+  <div class="brand"><img src="build/icon.svg" alt="">Visor PRN</div>
+  <button class="chip" id="chip" data-state="off" hidden>Impresora virtual</button>
+  <button class="btn btn--secondary" id="png" disabled><svg><use href="#i-export"/></svg>Exportar PNG</button>
+  <button class="btn btn--primary" id="open"><svg><use href="#i-open"/></svg>Abrir archivo</button>
+  <button class="icon-btn" id="panelBtn" aria-pressed="true" aria-label="Mostrar ajustes"><svg><use href="#i-sliders"/></svg></button>
+  <input type="file" id="input" accept=".prn,.bin,.txt,*/*" hidden>
+</header>
 
-  <div id="vbox" hidden>
-    <h2>Impresora virtual</h2>
-    <label>Activa <input type="checkbox" id="vprinter"></label>
-    <label>Puerto <input type="number" id="vport" min="1024" max="65535"></label>
-    <label>Aceptar desde otros equipos de la red <input type="checkbox" id="vlan"></label>
-    <label>Iniciar con el sistema <input type="checkbox" id="login"></label>
-    <div id="vstatus" style="font-size:12px;color:#555;margin:4px 0"></div>
-    <button id="vjobs">Abrir carpeta de tickets</button>
-  </div>
+<div class="layout">
+  <aside class="pane queue" aria-label="Cola de tickets">
+    <div class="pane__head">
+      <h2>Cola <span class="count" id="qCount">0</span></h2>
+      <button class="icon-btn" id="vjobs" aria-label="Abrir la carpeta de tickets"><svg><use href="#i-folder"/></svg></button>
+      <button class="icon-btn" id="qClear" aria-label="Mover todos los tickets a la papelera"><svg><use href="#i-trash"/></svg></button>
+    </div>
+    <ul class="q-list" id="qList" role="listbox" aria-label="Tickets recibidos"></ul>
+    <p class="q-foot" id="qFoot">Documentos › Tickets PRN</p>
+  </aside>
 
-  <h2>Visualización</h2>
-  <label>Ajustar a la ventana <input type="checkbox" id="fit"></label>
-  <label>Zoom <input type="number" id="zoom" min="0.25" max="4" step="0.25"></label>
-  <label>Tipografía <select id="font">
-    <option value='"Courier New", monospace'>Courier New</option>
-    <option value='Menlo, monospace'>Menlo</option>
-    <option value='Monaco, monospace'>Monaco</option>
-    <option value='"Andale Mono", monospace'>Andale Mono</option>
-    <option value='monospace'>Monospace del sistema</option>
-  </select></label>
-  <label>Negrita de texto normal <input type="checkbox" id="heavy"></label>
-  <label>Color del papel <input type="color" id="paper"></label>
-  <label>Color de tinta <input type="color" id="ink"></label>
-  <label>Mostrar líneas de corte <input type="checkbox" id="cuts"></label>
-  <label>Mostrar regla de columnas <input type="checkbox" id="ruler"></label>
-  <button id="reset">Restaurar ajustes</button>
+  <main class="pane viewer">
+    <div class="pane__head">
+      <div class="doc"><h1 id="docName">Sin ticket abierto</h1><p id="docMeta"></p></div>
+      <div class="zoom">
+        <button class="icon-btn" id="zoomOut" aria-label="Alejar"><svg><use href="#i-minus"/></svg></button>
+        <output id="zoomLabel">100%</output>
+        <button class="icon-btn" id="zoomIn" aria-label="Acercar"><svg><use href="#i-plus"/></svg></button>
+        <button class="fit" id="fitBtn" aria-pressed="true">Ajustar</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div>
+          <img src="build/icon.svg" alt="">
+          <h2>Tus tickets, sin gastar papel</h2>
+          <p>Arrastra un archivo .prn aquí, ábrelo con doble clic o imprime en la impresora virtual y aparecerá al instante.</p>
+          <button class="btn btn--secondary" id="open2"><svg><use href="#i-open"/></svg>Elegir un .prn</button>
+        </div>
+      </div>
+    </div>
+  </main>
 
-  <h2>Comandos no soportados</h2>
-  <ul id="log"><li style="color:#777;list-style:none;margin-left:-16px">—</li></ul>
-</aside>
-<main id="main"><div id="empty">Arrastra un archivo .prn aquí o usa “Abrir archivo”.</div></main>
+  <aside class="pane settings" aria-label="Ajustes">
+    <div class="pane__head"><h2>Ajustes</h2></div>
+    <div class="settings__body">
+      <section class="group" id="vbox" hidden>
+        <h3>Impresora virtual</h3>
+        <p class="status" id="vstatus" role="status"></p>
+        <label class="row"><span>Recibir tickets</span><input type="checkbox" class="switch" id="vprinter"></label>
+        <label class="row"><span>Puerto</span><input type="number" class="field" id="vport" min="1024" max="65535"></label>
+        <label class="row"><span>Aceptar desde la red local</span><input type="checkbox" class="switch" id="vlan"></label>
+        <label class="row"><span>Iniciar con el sistema</span><input type="checkbox" class="switch" id="login"></label>
+      </section>
+
+      <section class="group">
+        <h3>Impresora</h3>
+        <label class="row"><span>Modelo</span>
+          <select class="field" id="preset">
+            <option value="512,180,28">SRP-350plusIII 80 mm</option>
+            <option value="360,180,26">SRP-350plusIII 58 mm</option>
+            <option value="576,203,16">Genérica 80 mm 203 dpi</option>
+            <option value="384,203,32">Genérica 58 mm 203 dpi</option>
+            <option value="">Personalizado</option>
+          </select>
+        </label>
+        <label class="row"><span>Ancho (dots)</span><input type="number" class="field" id="width" min="100" max="2000"></label>
+        <label class="row"><span>Resolución (dpi)</span><input type="number" class="field" id="dpi" min="100" max="600"></label>
+        <label class="row"><span>Margen (dots)</span><input type="number" class="field" id="margin" min="0" max="200"></label>
+        <label class="row"><span>Caracteres</span><select class="field" id="codepage"></select></label>
+      </section>
+
+      <section class="group">
+        <h3>Ticket</h3>
+        <label class="row"><span>Tipografía</span>
+          <select class="field" id="font">
+            <option value='"Courier New", monospace'>Courier New</option>
+            <option value='"DM Mono", monospace'>DM Mono</option>
+            <option value='Menlo, monospace'>Menlo</option>
+            <option value='Monaco, monospace'>Monaco</option>
+            <option value='"Andale Mono", monospace'>Andale Mono</option>
+            <option value='monospace'>Monospace del sistema</option>
+          </select>
+        </label>
+        <label class="row"><span>Texto normal en negrita</span><input type="checkbox" class="switch" id="heavy"></label>
+        <label class="row"><span>Color del papel</span><input type="color" id="paper"></label>
+        <label class="row"><span>Color de la tinta</span><input type="color" id="ink"></label>
+        <label class="row"><span>Líneas de corte</span><input type="checkbox" class="switch" id="cuts"></label>
+        <label class="row"><span>Regla de columnas</span><input type="checkbox" class="switch" id="ruler"></label>
+        <button class="btn btn--secondary" id="reset">Restaurar ajustes</button>
+      </section>
+
+      <section class="group">
+        <h3>Comandos no soportados</h3>
+        <ul class="log" id="log"><li class="muted">Ninguno</li></ul>
+      </section>
+    </div>
+  </aside>
+</div>
 
 <script src="node_modules/jsbarcode/dist/JsBarcode.all.min.js"></script>
 <script src="node_modules/qrcode-generator/dist/qrcode.js"></script>

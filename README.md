@@ -6,6 +6,8 @@ Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS y Windo
 - Abre archivos `.prn` (botón, arrastrar y soltar o doble clic en Finder).
 - Funciona como **impresora de red virtual** (RAW / JetDirect, puerto 9100). Cada ticket que se le manda se guarda como `.prn`
   y se abre al instante en el visor.
+- **Cola de tickets**: lista todos los tickets recibidos (los más nuevos arriba), con su primera línea, hora, tamaño
+  y largo en cm. Se actualiza sola, se navega con ↑/↓ y Supr manda un ticket a la papelera.
 - Exporta el ticket a PNG.
 
 ## Instalación
@@ -25,6 +27,14 @@ Ninguno de los dos está firmado:
 Para que los `.prn` se abran siempre con la app:
 - **macOS:** clic derecho sobre un `.prn` → **Obtener información** → **Abrir con: Visor PRN** → **Cambiar todo…**
 - **Windows:** el instalador registra la extensión `.prn`. Si no queda como predeterminada, usa clic derecho → **Abrir con → Elegir otra aplicación**.
+
+## Interfaz
+
+- **Cola** (izquierda): tickets de `~/Documents/Tickets PRN/`. Clic o ↑/↓ para verlos; el icono de papelera (o Supr) los manda a la
+  papelera del sistema, así que se pueden recuperar. El icono de carpeta abre la carpeta.
+- **Visor** (centro): el ticket con su primera línea, hora, tamaño y largo. Zoom con − / + o **Ajustar** para verlo completo.
+- **Ajustes** (derecha): se muestran u ocultan con el botón de la esquina superior derecha. El indicador de la barra superior
+  muestra si la impresora virtual está recibiendo.
 
 ## Impresora virtual
 
@@ -107,8 +117,9 @@ Para Apple Silicon, cambia `--x64` por `--arm64` (o `--universal` solo para macO
 | Archivo | Qué hace |
 |---|---|
 | `escpos.js` | Intérprete ESC/POS → lista de operaciones de dibujo (sin dependencias de UI; se prueba con Node) |
-| `renderer.js` | Dibuja el ticket en un canvas y gestiona los ajustes |
-| `main.js` | Ventana de Electron, apertura de archivos e impresora virtual (servidor TCP) |
+| `renderer.js` | Dibuja el ticket en un canvas, la cola y los ajustes |
+| `styles.css` | Estilos de la interfaz (paleta blanca con acento azul, Funnel Sans/Display y DM Mono, incluidas localmente) |
+| `main.js` | Ventana de Electron, apertura de archivos, impresora virtual (servidor TCP) y cola (listar, leer, papelera, vigilar la carpeta) |
 | `preload.js` | Puente seguro entre la ventana y el proceso principal |
 | `test.js` | Autoprueba y generador del ticket de ejemplo |
 | `build/icon.svg` / `icon.png` | Icono de la app (fuente SVG y PNG de 1024 px que usa electron-builder para macOS y Windows) |
