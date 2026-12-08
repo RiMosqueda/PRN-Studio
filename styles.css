@@ -154,10 +154,16 @@ body[data-panel="off"] .settings, body[data-queue="off"] .queue { visibility: hi
 }
 .tool:not(:disabled):active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
 .work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.work.editing { grid-template-columns: minmax(340px, 48%) minmax(0, 1fr); }
+/* El editor nunca le quita al visor el ancho del ticket al 100 % (--stage-min lo fija renderer.js). */
+.work.editing { grid-template-columns: clamp(280px, var(--editor-w, 48%), calc(100% - var(--stage-min, 0px))) minmax(0, 1fr); }
+.splitter { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+.splitter::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background var(--m-in); }
+.splitter:hover::after, .splitter:focus-visible::after, .splitter.drag::after { background: var(--action-text); }
+.splitter:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
 
 /* Editor */
-.editor { display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
+.editor { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
 .editor__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .editor__bar select.field { width: auto; flex: 1; min-width: 0; }
 #src {

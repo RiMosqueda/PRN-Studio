@@ -1,6 +1,6 @@
 /* global ESCPOS, JsBarcode, qrcode */
 const DEF = { width: 512, dpi: 180, margin: 28, codepage: 'cp437', fit: true, zoom: 1.5, font: '"Courier New", monospace',
-  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true, queue: true, theme: 'system',
+  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true, queue: true, editorW: 0, theme: 'system',
   prTarget: '', prHost: '', prPort: 9100 }; // pr*: última impresora usada al imprimir
 let cfg = { ...DEF, ...JSON.parse(localStorage.getItem('cfg') || '{}') };
 let cur = null; // { name, path, bytes, orig } del ticket en pantalla; orig = bytes sin editar
@@ -49,7 +49,7 @@ $('preset').onchange = (e) => {
   [cfg.width, cfg.dpi, cfg.margin] = e.target.value.split(',').map(Number);
   save();
 };
-$('reset').onclick = () => { cfg = { ...DEF, panel: cfg.panel }; save(); };
+$('reset').onclick = () => { cfg = { ...DEF, panel: cfg.panel }; setEditorW(0); save(); };
 $('panelBtn').onclick = () => { cfg.panel = !cfg.panel; save(); };
 $('queueBtn').onclick = () => { cfg.queue = !cfg.queue; save(); };
 
@@ -67,7 +67,7 @@ const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 $('zoomIn').onclick = () => { cfg.zoom = STEPS.find((s) => s > shownZoom + 0.005) ?? 4; cfg.fit = false; save(); };
 $('zoomOut').onclick = () => { cfg.zoom = [...STEPS].reverse().find((s) => s < shownZoom - 0.005) ?? 0.25; cfg.fit = false; save(); };
 $('fitBtn').onclick = () => { cfg.fit = !cfg.fit; if (!cfg.fit) cfg.zoom = Math.round(shownZoom * 100) / 100; save(); };
-window.addEventListener('resize', () => cfg.fit && render());
+new ResizeObserver(() => cfg.fit && cur && render()).observe(stage); // ventana, cola, ajustes o editor
 
 /* ---------- Impresora virtual ---------- */
 async function printer() {
@@ -133,6 +133,7 @@ function render() {
   if (!cur) { canvas.remove(); return; }
   const r = ESCPOS.layout(cur.bytes, cfg, libs);
   const top = cfg.ruler ? 26 : 0, pad = 20, W = r.width + 2 * cfg.margin, H = r.height + top + 2 * pad;
+  $('work').style.setProperty('--stage-min', W + 80 + 'px'); // ticket al 100 % + padding + barra de desplazamiento
   const zoom = cfg.fit ? Math.min((stage.clientWidth - 64) / W, (stage.clientHeight - 64) / H, 4) : cfg.zoom; // 64 = padding del escenario
   let k = zoom * devicePixelRatio;
   // shortcut: Chromium limita el canvas a ~32k px de alto; tickets muy largos se ven con menos zoom. Partir en varios canvas si molesta.
@@ -324,6 +325,39 @@ function editStatus(error) {
   st.textContent = `${dirty() ? 'Modificado, sin guardar' : 'Sin cambios'} · ${cur.bytes.length.toLocaleString('es')} bytes`;
 }
 $('editBtn').onclick = () => setEditing(!editing);
+
+/* ---------- Ancho del editor (el máximo lo limita el CSS con --stage-min) ---------- */
+const splitter = $('splitter');
+function setEditorW(px, persist) {
+  cfg.editorW = px > 0 ? Math.round(px) : 0;
+  if (cfg.editorW) $('work').style.setProperty('--editor-w', cfg.editorW + 'px');
+  else $('work').style.removeProperty('--editor-w');
+  splitter.setAttribute('aria-valuenow', Math.round($('editor').getBoundingClientRect().width));
+  if (persist) localStorage.setItem('cfg', JSON.stringify(cfg));
+}
+splitter.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  splitter.setPointerCapture(e.pointerId);
+  splitter.classList.add('drag'); document.body.classList.add('resizing');
+  const left = $('work').getBoundingClientRect().left;
+  const move = (ev) => setEditorW(ev.clientX - left);
+  const up = () => {
+    splitter.removeEventListener('pointermove', move);
+    splitter.classList.remove('drag'); document.body.classList.remove('resizing');
+    setEditorW($('editor').getBoundingClientRect().width, true); // guarda el ancho real, ya limitado
+  };
+  splitter.addEventListener('pointermove', move);
+  splitter.addEventListener('lostpointercapture', up, { once: true });
+});
+splitter.addEventListener('dblclick', () => setEditorW(0, true));
+splitter.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: -24, ArrowRight: 24 }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  setEditorW($('editor').getBoundingClientRect().width + d, false);
+  setEditorW($('editor').getBoundingClientRect().width, true);
+});
+setEditorW(cfg.editorW, false);
 $('src').addEventListener('input', () => {
   clearTimeout(parseTimer);
   parseTimer = setTimeout(() => {
