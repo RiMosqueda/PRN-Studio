@@ -30,6 +30,7 @@
       "styles.css",
       "renderer.js",
       "escpos.js",
+      "tools.js",
       "build/icon.svg"
     ],
     "mac": {

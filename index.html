@@ -25,6 +25,10 @@
   <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-1" transform="translate(0 -4)"/></symbol>
   <symbol id="i-sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/></symbol>
+  <symbol id="i-al0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></symbol>
+  <symbol id="i-al1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
+  <symbol id="i-al2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></symbol>
 </svg>
 
@@ -76,7 +80,10 @@
     <section class="editor" id="editor" aria-label="Editor ESC/POS" hidden>
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Ancho del editor" tabindex="0" title="Arrastra para cambiar el ancho · doble clic para restablecer"></div>
       <div class="editor__bar">
-        <select class="field" id="insert" aria-label="Insertar comando"><option value="">Insertar comando…</option></select>
+        <div class="menu">
+          <button class="tool" id="insertBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="insertMenu"><svg><use href="#i-plus"/></svg>Insertar<svg class="chev"><use href="#i-chev"/></svg></button>
+          <div class="menu__list" id="insertMenu" role="menu" hidden></div>
+        </div>
         <div class="menu">
           <button class="tool" id="copyBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="copyMenu"><svg><use href="#i-copy"/></svg>Copiar<svg class="chev"><use href="#i-chev"/></svg></button>
           <div class="menu__list" id="copyMenu" role="menu" hidden>
@@ -87,12 +94,38 @@
             <button role="menuitem" data-fmt="py">Python (bytes)</button>
           </div>
         </div>
+        <span class="grow"></span>
         <button class="icon-btn" id="saveBtn" aria-label="Guardar como… (Cmd/Ctrl+S)" title="Guardar como… (Cmd/Ctrl+S)"><svg><use href="#i-save"/></svg></button>
         <button class="icon-btn" id="revertBtn" aria-label="Descartar los cambios" title="Descartar los cambios"><svg><use href="#i-undo"/></svg></button>
       </div>
+      <div class="editor__fmt" id="fmtBar" role="toolbar" aria-label="Formato del texto">
+        <button class="icon-btn" data-align="0" aria-label="Alinear la línea a la izquierda" title="Alinear a la izquierda"><svg><use href="#i-al0"/></svg></button>
+        <button class="icon-btn" data-align="1" aria-label="Centrar la línea" title="Centrar"><svg><use href="#i-al1"/></svg></button>
+        <button class="icon-btn" data-align="2" aria-label="Alinear la línea a la derecha" title="Alinear a la derecha"><svg><use href="#i-al2"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="icon-btn glyph" data-wrap="bold" aria-label="Negrita" title="Negrita"><b>B</b></button>
+        <button class="icon-btn glyph" data-wrap="under" aria-label="Subrayado" title="Subrayado"><u>U</u></button>
+        <button class="icon-btn glyph" data-wrap="inv" aria-label="Invertido, blanco sobre negro" title="Invertido (blanco sobre negro)"><span class="inv">A</span></button>
+        <button class="icon-btn glyph" data-wrap="fontB" aria-label="Fuente B, pequeña" title="Fuente B (pequeña)"><small>Aa</small></button>
+        <span class="sep" aria-hidden="true"></span>
+        <select class="field field--sm" id="sizeSel" aria-label="Tamaño del texto" title="Tamaño del texto seleccionado">
+          <option value="">Tamaño…</option>
+          <option value="1">Doble alto</option>
+          <option value="16">Doble ancho</option>
+          <option value="17">Doble (2×)</option>
+          <option value="34">Triple (3×)</option>
+          <option value="51">Cuádruple (4×)</option>
+        </select>
+      </div>
+      <form class="pop toolform" id="toolForm" role="dialog" aria-labelledby="toolTitle" hidden novalidate>
+        <div class="toolform__head"><h3 id="toolTitle"></h3><button type="button" class="icon-btn" id="toolClose" aria-label="Cerrar"><svg><use href="#i-x"/></svg></button></div>
+        <div class="toolform__fields" id="toolFields"></div>
+        <p class="pop__status" id="toolErr" data-state="err" role="alert"></p>
+        <button class="btn btn--primary" type="submit"><svg><use href="#i-plus"/></svg>Insertar en el ticket</button>
+      </form>
       <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Contenido del ticket en texto ESC/POS"></textarea>
       <p class="editor__status" id="srcStatus" role="status"></p>
-      <p class="editor__help">Texto tal cual · comandos entre llaves: {ESC} {GS} {LF} · bytes: {27} o {x1B} · “{” se escribe “{{” · los saltos de línea solo ordenan el texto</p>
+      <p class="editor__help">Enter = salto en el papel ({LF}) · Mayús+Enter solo ordena el texto · comandos entre llaves: {ESC} {GS} · bytes: {27} o {x1B} · “{” se escribe “{{”</p>
     </section>
     <div class="stage" id="stage">
       <div class="empty" id="empty">
@@ -182,6 +215,7 @@
 <script src="node_modules/jsbarcode/dist/JsBarcode.all.min.js"></script>
 <script src="node_modules/qrcode-generator/dist/qrcode.js"></script>
 <script src="escpos.js"></script>
+<script src="tools.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

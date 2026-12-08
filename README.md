@@ -56,14 +56,20 @@ Para que los `.prn` se abran siempre con la app:
 - **Controles:** por nombre entre llaves, como `{ESC}`, `{GS}`, `{FS}`, `{LF}`, `{HT}` o `{NUL}`.
 - **Bytes sueltos:** en decimal `{27}` o en hexadecimal `{x1B}`. La llave `{` se escribe `{{`.
 - **Imágenes y datos binarios largos:** aparecen como `{hex:…}`.
-- **Saltos de línea del texto:** solo sirven para ordenarlo. El salto de línea de la impresora es `{LF}`.
+- **Enter:** agrega `{LF}` (salto de línea en el papel). Después de un comando solo ordena el texto, y **Mayús+Enter** nunca agrega `{LF}`.
 - **Errores:** se marcan con su número de línea, y la vista previa se queda con la última versión válida.
 
 La conversión es exacta: abrir un ticket y guardarlo sin cambios produce los mismos bytes.
 
 Herramientas de la barra del editor:
-- **Insertar comando:** negrita, centrar, doble tamaño, fuente B, tablas de caracteres, código de barras, QR, cortar papel,
-  abrir el cajón… Si hay texto seleccionado, lo envuelve.
+- **Formato:** alinear la línea del cursor (izquierda, centro, derecha; la siguiente vuelve a la alineación anterior),
+  negrita, subrayado, invertido, fuente B y tamaño (2× alto, 2× ancho, 2×, 3×, 4×). Envuelven el texto seleccionado.
+- **Insertar**, con un formulario para cada herramienta que recuerda los últimos valores:
+  - **Línea separadora** y **Producto y precio**: ocupan el ancho exacto del papel (42 columnas en fuente A, 56 en B).
+  - **Código de barras:** CODE128, EAN13, EAN8, UPC, CODE39 o ITF, con alto, grosor y número legible. Valida el contenido.
+  - **Código QR:** texto o dirección, tamaño y nivel de corrección.
+  - **Imagen o logotipo:** PNG, JPG… convertido a puntos, por umbral (logotipos) o tramado (fotos), al ancho que elijas.
+  - **Avanzar papel**, **Avanzar y cortar**, **Abrir cajón de dinero**, **Inicializar impresora** y **Tabla de caracteres**.
 - **Copiar:** el ticket como texto ESC/POS, hexadecimal, `byte[]` de C#, `Uint8Array` de JavaScript o `bytes` de Python.
 - **Guardar como** (Cmd/Ctrl+S) y **Descartar los cambios**.
 

@@ -166,7 +166,25 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* Editor */
 .editor { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-right: 1px solid var(--line); }
 .editor__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.editor__bar select.field { width: auto; flex: 1; min-width: 0; }
+.editor__bar .grow { flex: 1; }
+.editor__fmt { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.editor__fmt .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
+.editor__fmt .field--sm { width: auto; height: 32px; padding-block: 0; font-size: 13px; }
+.glyph { font: 600 15px/1 var(--font-mono); }
+.glyph small { font-size: 12px; font-weight: 500; }
+.glyph .inv { background: var(--ink); color: var(--bg); padding: 1px 4px; border-radius: 2px; }
+.menu__head { padding: 8px 10px 4px; font-size: 12px; color: var(--muted); }
+.menu__head:not(:first-child) { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; }
+#insertMenu button { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.menu__list button kbd { color: var(--muted); font: 12px var(--font-mono); }
+.toolform { left: 12px; right: auto; width: min(360px, calc(100% - 24px)); z-index: 3; }
+.toolform__head { display: flex; align-items: center; justify-content: space-between; margin: -4px -6px -4px 0; }
+.toolform__head h3 { font: 500 16px/1.2 var(--font-display); }
+.toolform__fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.toolform__fields .stack { grid-column: span 2; }
+.toolform__fields .stack.half { grid-column: span 1; }
+.toolform__fields .row { grid-column: span 2; min-height: 32px; }
+.toolform__note { grid-column: span 2; font-size: 13px; color: var(--muted); }
 #src {
   flex: 1; min-height: 0; resize: none; border: 0; margin: 0; padding: 16px; background: var(--bg); color: var(--ink);
   font: 400 13px/1.65 var(--font-mono); white-space: pre; overflow: auto; tab-size: 4;

@@ -324,6 +324,7 @@ function toast(msg) {
 function setEditing(on) {
   if (on && !cur) return;
   editing = on;
+  if (!on) $('toolForm').hidden = true;
   $('editor').hidden = !on;
   $('work').classList.toggle('editing', on);
   $('editBtn').setAttribute('aria-pressed', on);
@@ -382,32 +383,202 @@ $('src').addEventListener('input', () => {
 });
 
 // [nombre, texto antes, texto después]; con "después" envuelve la selección (o la palabra "texto").
-const SNIPPETS = [
-  ['Inicializar impresora', '{ESC}@'],
-  ['Alinear a la izquierda', '{ESC}a{0}'], ['Centrar', '{ESC}a{1}'], ['Alinear a la derecha', '{ESC}a{2}'],
-  ['Negrita', '{ESC}E{1}', '{ESC}E{0}'], ['Subrayado', '{ESC}-{1}', '{ESC}-{0}'], ['Invertido (blanco sobre negro)', '{GS}B{1}', '{GS}B{0}'],
-  ['Doble alto y ancho', '{GS}!{17}', '{GS}!{0}'], ['Doble ancho', '{GS}!{16}', '{GS}!{0}'], ['Doble alto', '{GS}!{1}', '{GS}!{0}'],
-  ['Fuente B (pequeña)', '{ESC}M{1}', '{ESC}M{0}'],
-  ['Salto de línea', '{LF}\n'], ['Avanzar 3 líneas', '{ESC}d{3}\n'],
-  ['Tabla PC850 (multilingüe)', '{ESC}t{2}'], ['Tabla WPC1252 (Windows)', '{ESC}t{16}'], ['Tabla PC858 (con €)', '{ESC}t{19}'],
-  ['Código de barras CODE128', '{GS}H{2}{GS}h{80}{GS}w{2}{GS}k{73}{10}{{B12345678{LF}\n'],
-  ['Código QR', '{GS}(k{3}{0}{49}{67}{6}{GS}(k{3}{0}{49}{69}{49}{GS}(k{21}{0}{49}{80}{48}https://ejemplo.mx{GS}(k{3}{0}{49}{81}{48}{LF}\n'],
-  ['Cortar papel', '{ESC}d{3}{GS}V{66}{0}\n'], ['Abrir cajón de dinero', '{ESC}p{0}{25}{250}'],
-];
-SNIPPETS.forEach(([label], i) => $('insert').add(new Option(label, i)));
-$('insert').onchange = (e) => {
-  const sn = SNIPPETS[e.target.value];
-  e.target.value = '';
-  if (!sn) return;
-  const ta = $('src'), a = ta.selectionStart, z = ta.selectionEnd, sel = ta.value.slice(a, z), [, before, after] = sn;
-  const mid = after !== undefined ? sel || 'texto' : sel;
+/* ---------- Herramientas del editor (los generadores viven en tools.js) ---------- */
+const ta = $('src');
+// Inserta en el cursor como si se tecleara: conserva Cmd/Ctrl+Z y actualiza la vista previa.
+function insertAt(text, a = ta.selectionStart, z = ta.selectionEnd, select) {
   ta.focus();
   ta.setSelectionRange(a, z);
-  // insertText conserva el deshacer (Cmd/Ctrl+Z) del área de texto
-  if (!document.execCommand('insertText', false, before + mid + (after ?? ''))) ta.setRangeText(before + mid + (after ?? ''), a, z, 'end');
-  if (after !== undefined && !sel) ta.setSelectionRange(a + before.length, a + before.length + mid.length);
+  if (!document.execCommand('insertText', false, text)) ta.setRangeText(text, a, z, 'end');
+  if (select) ta.setSelectionRange(a + select[0], a + select[1]);
   ta.dispatchEvent(new Event('input'));
+}
+// Bloques (códigos, imágenes, líneas…) empiezan en su propio renglón del texto.
+// Nunca reemplazan texto seleccionado: van justo después de la selección.
+function insertBlock(text) {
+  const z = ta.selectionEnd;
+  insertAt((z && ta.value[z - 1] !== '\n' ? '\n' : '') + text, z, z);
+}
+// Estilos: rodean la selección con encendido/apagado; sin selección dejan "texto" listo para reemplazar.
+const WRAPS = { bold: ['{ESC}E{1}', '{ESC}E{0}'], under: ['{ESC}-{1}', '{ESC}-{0}'], inv: ['{GS}B{1}', '{GS}B{0}'], fontB: ['{ESC}M{1}', '{ESC}M{0}'] };
+function wrap([on, off]) {
+  const a = ta.selectionStart, z = ta.selectionEnd, mid = ta.value.slice(a, z) || 'texto';
+  insertAt(on + mid + off, a, z, [on.length, on.length + mid.length]);
+}
+// Alinear solo la línea del cursor: reemplaza su {ESC}a{n} (o lo pone al inicio) y, como en ESC/POS
+// la alineación se hereda, la devuelve a la anterior al terminar la línea.
+const ALIGN = /\{ESC\}a\{(\d+)\}/;
+function align(n) {
+  const v = ta.value, a = ta.selectionStart, start = v.lastIndexOf('\n', a - 1) + 1;
+  let end = v.indexOf('\n', a); if (end < 0) end = v.length;
+  let line = v.slice(start, end);
+  const kept = /\{LF\}\{ESC\}a\{\d+\}$/.exec(line); // restauración que ya pusimos antes
+  if (kept) line = line.slice(0, kept.index + 4);
+  const m = ALIGN.exec(line);
+  const inherited = (() => { // alineación vigente antes de la línea ({ESC}@ la reinicia)
+    const prev = v.slice(0, start), all = [...prev.matchAll(/\{ESC\}(?:a\{(\d+)\}|@)/g)];
+    return all.length && all.at(-1)[1] !== undefined ? Number(all.at(-1)[1]) : 0;
+  })();
+  const after = m ? Number(m[1]) % 48 : inherited; // lo que heredaba la línea siguiente
+  // Tras el {LF} final la impresora está al inicio de renglón: ahí se restaura (una sola vez).
+  if (!kept && /\{LF\}$/.test(line) && after !== Number(n)) insertAt(`{ESC}a{${after}}`, end, end);
+  if (m) insertAt(`{ESC}a{${n}}`, start + m.index, start + m.index + m[0].length);
+  else insertAt(`{ESC}a{${n}}`, start, start);
+}
+const fmtBar = $('fmtBar');
+fmtBar.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); }); // no quitar el foco al texto
+fmtBar.onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.align) align(b.dataset.align);
+  else if (b.dataset.wrap) wrap(WRAPS[b.dataset.wrap]);
 };
+$('sizeSel').onchange = (e) => { const n = e.target.value; e.target.value = ''; if (n) wrap([`{GS}!{${n}}`, '{GS}!{0}']); };
+
+// Enter = salto de línea en el papel. Tras un comando ({…}) solo ordena el texto; Mayús+Enter nunca agrega {LF}.
+ta.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const before = ta.value.slice(ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1, ta.selectionStart);
+  if (/\}$/.test(before) && !/\{\{$/.test(before)) return;
+  e.preventDefault();
+  insertAt('{LF}\n');
+});
+
+/* Herramientas del menú Insertar. Las que tienen campos abren un formulario; recuerdan los últimos valores. */
+const colsA = () => TOOLS.columns(cfg.width), colsB = () => TOOLS.columns(cfg.width, true);
+const fontSel = () => ({ k: 'font', label: 'Fuente', half: true, options: [['a', `A · ${colsA()} col.`], ['b', `B · ${colsB()} col.`]] });
+const inFont = (font, txt) => (font === 'b' ? `{ESC}M{1}${txt.replace(/\n$/, '')}{ESC}M{0}\n` : txt);
+const CENTER = { k: 'centered', label: 'Centrar', type: 'check', value: true };
+const TOOL_DEFS = [
+  ['Texto'],
+  { id: 'sep', label: 'Línea separadora', fields: () => [
+    { k: 'ch', label: 'Trazo', half: true, options: [['-', '- - - guiones'], ['=', '= = = doble'], ['*', '* * * asteriscos'], ['.', '. . . puntos'], ['_', '___ continua']] }, fontSel()],
+    build: (v) => inFont(v.font, TOOLS.separator(v.ch, v.font === 'b' ? colsB() : colsA())) },
+  { id: 'cols', label: 'Producto y precio', fields: () => [
+    { k: 'left', label: 'Izquierda', value: 'Café americano' }, { k: 'right', label: 'Derecha', value: '$35.00' },
+    { k: 'fill', label: 'Relleno', half: true, options: [[' ', 'Espacios'], ['.', 'Puntos']] }, fontSel(),
+    { note: 'Alinea el precio al borde derecho del papel. Si el texto no cabe, se recorta.' }],
+    build: (v) => inFont(v.font, TOOLS.twoColumns(v.left, v.right, v.font === 'b' ? colsB() : colsA(), v.fill)) },
+  ['Códigos e imágenes'],
+  { id: 'barcode', label: 'Código de barras', fields: () => [
+    { k: 'type', label: 'Tipo', half: true, options: Object.keys(TOOLS.BARCODES).map((t) => [t, t]) },
+    { k: 'hri', label: 'Número legible', half: true, options: [['below', 'Debajo'], ['above', 'Arriba'], ['both', 'Arriba y debajo'], ['none', 'Sin número']] },
+    { k: 'data', label: 'Contenido', value: '12345678' },
+    { k: 'height', label: 'Alto (puntos)', type: 'number', min: 1, max: 255, value: 80, half: true },
+    { k: 'width', label: 'Grosor de barra', half: true, options: [['2', '2 · fino'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6 · grueso']] }, CENTER],
+    build: (v) => TOOLS.barcode(v) },
+  { id: 'qr', label: 'Código QR', fields: () => [
+    { k: 'data', label: 'Texto o dirección', value: 'https://' },
+    { k: 'size', label: 'Tamaño del módulo', type: 'number', min: 1, max: 16, value: 6, half: true },
+    { k: 'level', label: 'Corrección de errores', half: true, value: 'M', options: [['L', 'L · 7 %'], ['M', 'M · 15 %'], ['Q', 'Q · 25 %'], ['H', 'H · 30 %']] }, CENTER],
+    build: (v) => TOOLS.qr(v, srcCp) },
+  { id: 'image', label: 'Imagen o logotipo', fields: () => [
+    { k: 'file', label: 'Imagen (PNG, JPG…)', type: 'file' },
+    { k: 'width', label: `Ancho en puntos (máx. ${cfg.width})`, type: 'number', min: 8, max: cfg.width, value: Math.min(cfg.width, 384), half: true },
+    { k: 'mode', label: 'Conversión', half: true, options: [['thr', 'Logotipo (umbral)'], ['dither', 'Foto (tramado)']] }, CENTER],
+    build: imageTool },
+  ['Papel e impresora'],
+  { id: 'feed', label: 'Avanzar papel', fields: () => [{ k: 'n', label: 'Líneas en blanco', type: 'number', min: 1, max: 255, value: 3 }], build: (v) => TOOLS.feed(v.n) },
+  { id: 'cut', label: 'Avanzar y cortar', build: () => TOOLS.cut(true) },
+  { id: 'drawer', label: 'Abrir cajón de dinero', build: () => '{ESC}p{0}{25}{250}\n' },
+  { id: 'init', label: 'Inicializar impresora', key: 'ESC @', build: () => '{ESC}@' },
+  { id: 'cp', label: 'Tabla de caracteres', fields: () => [{ k: 'cp', label: 'Tabla', value: srcCp, options: Object.entries(ESCPOS.CODEPAGES) }],
+    build: (v) => TOOLS.codepage(v.cp) },
+];
+const TOOL = Object.fromEntries(TOOL_DEFS.filter((d) => d.id).map((d) => [d.id, d]));
+const lastVals = {};
+
+$('insertMenu').append(...TOOL_DEFS.map((d) => {
+  if (!d.id) return Object.assign(document.createElement('p'), { className: 'menu__head', role: 'presentation', textContent: d[0] });
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: d.label + (d.fields ? '…' : '') });
+  b.setAttribute('role', 'menuitem'); b.dataset.tool = d.id;
+  if (d.key) b.append(Object.assign(document.createElement('kbd'), { textContent: d.key }));
+  return b;
+}));
+$('insertBtn').onclick = () => {
+  const open = $('insertMenu').hidden;
+  closeMenus();
+  $('insertMenu').hidden = !open; $('insertBtn').setAttribute('aria-expanded', open);
+  if (open) $('insertMenu').querySelector('button').focus();
+};
+$('insertMenu').addEventListener('mousedown', (e) => e.preventDefault());
+$('insertMenu').onclick = (e) => {
+  const b = e.target.closest('[data-tool]'); if (!b) return;
+  closeMenus();
+  const d = TOOL[b.dataset.tool];
+  if (d.fields) openTool(d);
+  else insertBlock(d.build());
+};
+$('insertMenu').addEventListener('keydown', (e) => menuKeys(e, $('insertMenu')));
+
+function openTool(d) {
+  const form = $('toolForm'), box = $('toolFields'), last = lastVals[d.id] || {};
+  form.dataset.tool = d.id;
+  $('toolTitle').textContent = d.label;
+  $('toolErr').textContent = '';
+  box.replaceChildren(...d.fields().map((f) => {
+    if (f.note) return Object.assign(document.createElement('p'), { className: 'toolform__note', textContent: f.note });
+    const val = last[f.k] ?? f.value;
+    let input;
+    if (f.options) {
+      input = document.createElement('select');
+      f.options.forEach(([v, t]) => input.add(new Option(t, v)));
+      if (val !== undefined) input.value = val;
+    } else {
+      input = Object.assign(document.createElement('input'), { type: f.type === 'check' ? 'checkbox' : f.type || 'text' });
+      if (f.type === 'check') input.checked = val;
+      else if (f.type === 'file') input.accept = 'image/*';
+      else { input.value = val ?? ''; input.spellcheck = false; }
+      if (f.min !== undefined) Object.assign(input, { min: f.min, max: f.max });
+    }
+    input.name = f.k;
+    input.className = f.type === 'check' ? 'switch' : 'field';
+    const label = document.createElement('label');
+    label.className = f.type === 'check' ? 'row' : 'stack' + (f.half ? ' half' : '');
+    label.append(Object.assign(document.createElement('span'), { textContent: f.label }), input);
+    return label;
+  }));
+  const top = fmtBar.offsetTop + fmtBar.offsetHeight + 6;
+  form.style.top = top + 'px';
+  form.hidden = false;
+  const first = box.querySelector('input:not([type=checkbox]), select');
+  first?.focus(); if (first?.select && first.type === 'text') first.select();
+}
+function closeTool(refocus = true) { $('toolForm').hidden = true; if (refocus) ta.focus(); }
+$('toolClose').onclick = () => closeTool();
+$('toolForm').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTool(); } });
+$('toolForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const form = $('toolForm'), d = TOOL[form.dataset.tool], v = {};
+  for (const el of form.querySelectorAll('[name]')) v[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'file' ? el.files[0] : el.value;
+  try {
+    const txt = await d.build(v);
+    const { file, ...keep } = v; lastVals[d.id] = keep;
+    closeTool();
+    insertBlock(txt);
+  } catch (err) { $('toolErr').textContent = err.message; }
+};
+
+// Imagen → gris sobre fondo blanco (las transparencias salen en blanco) → raster GS v 0.
+async function imageTool(v) {
+  if (!v.file) throw new Error('Elige una imagen.');
+  let bmp;
+  try { bmp = await createImageBitmap(v.file); } catch { throw new Error('No pude leer esa imagen.'); }
+  const max = Math.floor(cfg.width / 8) * 8;
+  const w = Math.min(max, Math.max(8, Math.floor(Number(v.width) / 8) * 8 || 8));
+  const h = Math.max(1, Math.round(bmp.height * w / bmp.width));
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  x.drawImage(bmp, 0, 0, w, h);
+  const px = x.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+  return TOOLS.raster(gray, w, h, { dither: v.mode === 'dither', centered: v.centered });
+}
+
+function menuKeys(e, menu) {
+  const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+}
 
 // Copiar como…: para pegar el ticket en tu propio código
 const hx = (v) => v.toString(16).padStart(2, '0');
@@ -428,6 +599,7 @@ async function copyAs(fmt) {
 function closeMenus() {
   $('copyMenu').hidden = true; $('copyBtn').setAttribute('aria-expanded', false);
   $('printPop').hidden = true; $('printBtn').setAttribute('aria-expanded', false);
+  $('insertMenu').hidden = true; $('insertBtn').setAttribute('aria-expanded', false);
 }
 $('copyBtn').onclick = () => {
   const open = $('copyMenu').hidden;
@@ -436,11 +608,7 @@ $('copyBtn').onclick = () => {
   if (open) $('copyMenu').querySelector('button').focus();
 };
 $('copyMenu').onclick = (e) => { const b = e.target.closest('[data-fmt]'); if (b) { closeMenus(); copyAs(b.dataset.fmt); $('copyBtn').focus(); } };
-$('copyMenu').addEventListener('keydown', (e) => {
-  const items = [...$('copyMenu').querySelectorAll('button')], i = items.indexOf(document.activeElement);
-  if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-  if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-});
+$('copyMenu').addEventListener('keydown', (e) => menuKeys(e, $('copyMenu')));
 
 async function saveAs() {
   if (!cur) return;
@@ -499,10 +667,14 @@ $('printGo').onclick = async () => {
 };
 
 document.addEventListener('mousedown', (e) => {
-  if (!e.target.closest('#printPop, #printBtn, #copyMenu, #copyBtn')) closeMenus();
+  if (!e.target.closest('#printPop, #printBtn, #copyMenu, #copyBtn, #insertMenu, #insertBtn')) closeMenus();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (!$('printPop').hidden || !$('copyMenu').hidden)) { closeMenus(); return; }
+  if (e.key === 'Escape' && (!$('printPop').hidden || !$('copyMenu').hidden || !$('insertMenu').hidden)) {
+    const back = !$('insertMenu').hidden ? 'insertBtn' : !$('copyMenu').hidden ? 'copyBtn' : null;
+    closeMenus(); if (back) $(back).focus(); return;
+  }
+  if (e.key === 'Escape' && !$('toolForm').hidden) return closeTool();
   if (!(e.metaKey || e.ctrlKey)) return;
   const k = e.key.toLowerCase();
   if (k === 'b') { e.preventDefault(); return $('queueBtn').click(); }
