@@ -1,6 +1,6 @@
 /* global ESCPOS, JsBarcode, qrcode */
 const DEF = { width: 512, dpi: 180, margin: 28, codepage: 'cp437', fit: true, zoom: 1.5, font: '"Courier New", monospace',
-  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true,
+  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true, queue: true, theme: 'system',
   prTarget: '', prHost: '', prPort: 9100 }; // pr*: última impresora usada al imprimir
 let cfg = { ...DEF, ...JSON.parse(localStorage.getItem('cfg') || '{}') };
 let cur = null; // { name, path, bytes, orig } del ticket en pantalla; orig = bytes sin editar
@@ -22,6 +22,10 @@ function syncForm() {
   $('preset').value = [...$('preset').options].some((o) => o.value === p) ? p : '';
   $('fitBtn').setAttribute('aria-pressed', cfg.fit);
   document.body.dataset.panel = cfg.panel ? 'on' : 'off';
+  document.body.dataset.queue = cfg.queue ? 'on' : 'off';
+  $('queueBtn').setAttribute('aria-pressed', cfg.queue);
+  $('queueBtn').setAttribute('aria-label', cfg.queue ? 'Ocultar la cola de tickets' : 'Mostrar la cola de tickets');
+  applyTheme();
   $('panelBtn').setAttribute('aria-pressed', cfg.panel);
   $('panelBtn').setAttribute('aria-label', cfg.panel ? 'Ocultar ajustes' : 'Mostrar ajustes');
 }
@@ -47,6 +51,16 @@ $('preset').onchange = (e) => {
 };
 $('reset').onclick = () => { cfg = { ...DEF, panel: cfg.panel }; save(); };
 $('panelBtn').onclick = () => { cfg.panel = !cfg.panel; save(); };
+$('queueBtn').onclick = () => { cfg.queue = !cfg.queue; save(); };
+
+/* ---------- Tema: solo la interfaz; el canvas del ticket usa siempre cfg.paper y cfg.ink ---------- */
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = cfg.theme === 'dark' || (cfg.theme === 'system' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  api?.setTheme(cfg.theme); // diálogos, menús nativos y barras de desplazamiento de Electron
+}
+darkQuery.addEventListener('change', applyTheme);
 
 /* ---------- Zoom ---------- */
 const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -439,8 +453,10 @@ document.addEventListener('mousedown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (!$('printPop').hidden || !$('copyMenu').hidden)) { closeMenus(); return; }
-  if (!(e.metaKey || e.ctrlKey) || !cur) return;
+  if (!(e.metaKey || e.ctrlKey)) return;
   const k = e.key.toLowerCase();
+  if (k === 'b') { e.preventDefault(); return $('queueBtn').click(); }
+  if (!cur) return;
   if (k === 'e') { e.preventDefault(); setEditing(!editing); }
   else if (k === 'p' && api) { e.preventDefault(); openPrint(); }
   else if (k === 's' && editing) { e.preventDefault(); saveAs(); }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="node_modules/@fontsource/dm-mono/500.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-panel="on">
+<body data-panel="on" data-queue="on">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V6a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v3"/><path d="M4 19h14.5l2.5-8H7z"/></symbol>
   <symbol id="i-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
@@ -24,10 +24,12 @@
   <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-1" transform="translate(0 -4)"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></symbol>
 </svg>
 
 <header class="top">
+  <button class="icon-btn" id="queueBtn" aria-pressed="true" aria-label="Ocultar la cola de tickets" title="Cola de tickets (Cmd/Ctrl+B)"><svg><use href="#i-sidebar"/></svg></button>
   <div class="brand"><img src="build/icon.svg" alt="">Visor PRN</div>
   <button class="chip" id="chip" data-state="off" hidden>Impresora virtual</button>
   <button class="btn btn--secondary" id="png" disabled><svg><use href="#i-export"/></svg>Exportar PNG</button>
@@ -113,6 +115,18 @@
         <label class="row"><span>Puerto</span><input type="number" class="field" id="vport" min="1024" max="65535"></label>
         <label class="row"><span>Aceptar desde la red local</span><input type="checkbox" class="switch" id="vlan"></label>
         <label class="row"><span>Iniciar con el sistema</span><input type="checkbox" class="switch" id="login"></label>
+      </section>
+
+      <section class="group">
+        <h3>Apariencia</h3>
+        <label class="row"><span>Tema</span>
+          <select class="field" id="theme">
+            <option value="system">Igual que el sistema</option>
+            <option value="light">Claro</option>
+            <option value="dark">Oscuro</option>
+          </select>
+        </label>
+        <p class="status">El ticket conserva siempre sus colores de papel y tinta.</p>
       </section>
 
       <section class="group">

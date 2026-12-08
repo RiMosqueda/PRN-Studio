@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
@@ -40,7 +40,7 @@ function setLogin(on) {
 
 function createWindow(minimized) {
   ready = false;
-  win = new BrowserWindow({ width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'Visor PRN', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win = new BrowserWindow({ backgroundColor: nativeTheme.shouldUseDarkColors ? '#161616' : '#ffffff', width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'Visor PRN', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   if (minimized) win.minimize();
   win.webContents.on('did-finish-load', () => { ready = true; if (pending) openFile(pending); });
   // Windows no tiene Dock: cerrar minimiza para que la impresora virtual siga activa. Se sale con Archivo → Salir.
@@ -136,6 +136,12 @@ ipcMain.handle('jobs:read', (_, p) => {
 ipcMain.handle('jobs:trash', async (_, paths) => { for (const p of paths) if (inJobs(p)) await shell.trashItem(p); });
 
 /* ---------- Impresión en crudo (RAW): los bytes ESC/POS llegan tal cual a la impresora ---------- */
+ipcMain.on('theme', (_, t) => {
+  if (!['system', 'light', 'dark'].includes(t)) return;
+  nativeTheme.themeSource = t;
+  if (win) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161616' : '#ffffff');
+});
+
 ipcMain.handle('printers', async () => (await win.webContents.getPrintersAsync())
   .map((p) => ({ name: p.name, label: p.displayName || p.name, isDefault: p.isDefault })));
 

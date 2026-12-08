@@ -35,6 +35,7 @@ Para que los `.prn` se abran siempre con la app:
 
 - **Cola** (izquierda): tickets de `~/Documents/Tickets PRN/`. Clic o ↑/↓ para verlos; el icono de papelera (o Supr) los manda a la
   papelera del sistema, así que se pueden recuperar. El icono de carpeta abre la carpeta.
+  Se oculta con el botón de la esquina superior izquierda (Cmd/Ctrl+B) para dar más espacio al ticket.
 - **Visor** (centro): el ticket con su primera línea, hora, tamaño y largo. Zoom con − / + o **Ajustar** para verlo completo.
 - **Ajustes** (derecha): se muestran u ocultan con el botón de la esquina superior derecha. El indicador de la barra superior
   muestra si la impresora virtual está recibiendo.
@@ -134,6 +135,7 @@ de Bixolon para macOS):
 Se guardan automáticamente:
 
 - Modelo o ancho en puntos, dpi y margen del papel.
+- Tema claro, oscuro o igual que el sistema. El ticket conserva sus colores de papel y tinta en ambos.
 - Tabla de caracteres por defecto.
 - Ajustar a la ventana o zoom manual.
 - Tipografía y colores de papel y tinta.
