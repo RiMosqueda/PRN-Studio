@@ -391,7 +391,29 @@
     return Uint8Array.from(out);
   }
 
-  const api = { layout, toText, toBytes, CODEPAGES };
+  /* Fin del comando que empieza en i (ESC/GS/FS/DLE): mismas longitudes que toText. Si no es comando, i + 1. */
+  function cmdEnd(bytes, i) {
+    const n = bytes.length, b = bytes[i];
+    if (b === 0x10 && [0x04, 0x05, 0x14].includes(bytes[i + 1])) return Math.min(n, i + 2 + (bytes[i + 1] === 0x14 ? 3 : 1));
+    if (!(b === 0x1b || b === 0x1d || b === 0x1c) || i + 1 >= n) return i + 1;
+    const k = String.fromCharCode(bytes[i + 1]), at = (o) => bytes[j + o] || 0;
+    let j = i + 2;
+    const fixed = ARGS[b][k];
+    if (fixed !== undefined) j += fixed;
+    else if (b === 0x1d && k === 'V') j += at(0) === 65 || at(0) === 66 ? 2 : 1;
+    else if (b === 0x1b && k === 'D') { while (j < n && bytes[j] !== 0) j++; j++; }
+    else if (b === 0x1b && k === '*') j += 3 + (at(1) | (at(2) << 8)) * (at(0) >= 32 ? 3 : 1);
+    else if (b === 0x1b && k === '&') { const y = at(0), c1 = at(1), c2 = at(2); j += 3; for (let c = c1; c <= c2 && j < n; c++) j += 1 + bytes[j] * y; }
+    else if (b === 0x1d && k === 'k') { if (at(0) <= 6) { j++; while (j < n && bytes[j] !== 0) j++; j++; } else j += 2 + at(1); }
+    else if (b === 0x1d && k === 'v') j += 6 + (at(2) | (at(3) << 8)) * (at(4) | (at(5) << 8)); // GS v 0 m xL xH yL yH
+    else if (b === 0x1d && k === '(') j += 3 + (at(1) | (at(2) << 8));
+    else if (b === 0x1d && k === '8') j += 5 + (at(1) | (at(2) << 8) | (at(3) << 16) | (at(4) << 24));
+    else if (b === 0x1d && k === '*') j += 2 + at(0) * at(1) * 8;
+    else if (b === 0x1c && k === 'q') { const imgs = at(0); j++; for (let q = 0; q < imgs && j < n; q++) j += 4 + ((bytes[j] | (bytes[j + 1] << 8)) * (bytes[j + 2] | (bytes[j + 3] << 8)) * 8); }
+    return Math.min(n, j);
+  }
+
+  const api = { layout, toText, toBytes, cmdEnd, CODEPAGES, ESC_T };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ESCPOS = api;
 })(this);

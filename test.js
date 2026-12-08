@@ -96,6 +96,49 @@ assert.throws(() => T.raster(gray, 12, 4), /múltiplo de 8/);
 assert.strictEqual(T.feed(4), '{ESC}d{4}\n'); assert.throws(() => T.feed(0), /Líneas/);
 ok(T.cut(true) + T.codepage('cp858') + '€{LF}', 'corte y tabla');
 
+// Modo Fácil: bytes → bloques → bytes sin pérdida, y ediciones que se imprimen como se ven en la tarjeta.
+const B = require('./blocks');
+const ctx = (cp) => ({ cp, width: 512 });
+assert.deepStrictEqual(B.build(B.parse(bytes, ctx('cp437')), ctx('cp437')), bytes, 'bloques: ejemplo sin pérdida');
+for (const cp of ['cp437', 'cp1252']) {
+  for (let k = 0; k < 300; k++) {
+    const b = Uint8Array.from({ length: 1 + Math.floor(rnd() * 400) }, () => Math.floor(rnd() * 256));
+    assert.deepStrictEqual(B.build(B.parse(b, ctx(cp)), ctx(cp)), b, `bloques: aleatorio ${cp} #${k}`);
+  }
+}
+const types = (bl) => bl.map((x) => x.type).join(' ');
+const blk = B.parse(bytes, ctx('cp437'));
+assert.strictEqual(types(blk), 'setup text text sep text text text text barcode qr image text feed cut', 'tipos de bloque del ejemplo');
+assert.deepStrictEqual(blk[8].params, { type: 'CODE128', data: '12345678', height: 60, width: 2, hri: 'below', centered: true });
+assert.strictEqual(blk[9].params.data, 'https://ejemplo.com/ticket/123');
+// Editar texto: conserva su estilo (doble tamaño y centrado) y no cambia el resto del ticket.
+const head = blk[1];
+assert.strictEqual(head.runs[0].text, "MI TIENDA"); assert.strictEqual(head.runs[0].st.w, 2);
+head.runs[0].text = "TIENDA ÑANDÚ"; B.touch(head);
+const edited = B.build(blk, ctx('cp437'));
+const again = B.parse(edited, ctx('cp437'));
+assert.strictEqual(again[1].runs[0].text, 'TIENDA ÑANDÚ');
+assert.deepStrictEqual([again[1].runs[0].st.w, again[1].runs[0].st.align], [2, 1]);
+assert.strictEqual(again[2].runs[0].text, 'Calle Pequeña 12'); assert.strictEqual(again[2].runs[0].st.w, 1, 'la línea siguiente sigue normal');
+// Mover bloques: cada uno se imprime con su propio estilo en el nuevo orden.
+const mv = B.parse(bytes, ctx('cp437'));
+[mv[1], mv[2]] = [mv[2], mv[1]];
+const mvB = B.parse(B.build(mv, ctx('cp437')), ctx('cp437'));
+assert.deepStrictEqual(mvB.slice(1, 3).map((x) => [x.runs[0].text, x.runs[0].st.w]), [['Calle Pequeña 12', 1], ['MI TIENDA', 2]]);
+// Borrar el título no deja el doble tamaño encendido para la dirección.
+const del = B.parse(bytes, ctx('cp437')); del.splice(1, 1);
+assert.strictEqual(B.parse(B.build(del, ctx('cp437')), ctx('cp437'))[1].runs[0].st.w, 1);
+// Bloques nuevos.
+const fresh = [B.make('text', { text: 'Hola', st: { align: 1, bold: 1 } }), B.make('sep', { ch: '=' }), B.make('cols', { left: 'Pan', right: '$5' }),
+  B.make('barcode', { type: 'EAN8', data: '1234567', height: 50, width: 2, hri: 'below', centered: false }), B.make('feed', { n: 2 }), B.make('cut', { partial: true })];
+const fb = B.build(fresh, ctx('cp1252')), fp = B.parse(fb, ctx('cp1252'));
+assert.strictEqual(types(fp), 'text sep cols barcode feed cut');
+assert.deepStrictEqual([fp[0].runs[0].st.bold, fp[0].runs[0].st.align, fp[1].runs[0].st.bold, fp[1].runs[0].st.align], [1, 1, 0, 0], 'el estilo no se arrastra al bloque siguiente');
+assert.deepStrictEqual(fp[2].params, { left: 'Pan', right: '$5', fill: '.' });
+assert.strictEqual(fp[3].params.centered, false);
+assert.strictEqual(layout(fb, { width: 512, dpi: 180, codepage: 'cp1252' }, libs).log.length, 0, 'bloques nuevos sin avisos');
+assert.throws(() => B.make('barcode', { type: 'EAN13', data: 'x' }), /dígitos/);
+
 fs.mkdirSync(__dirname + '/ejemplos', { recursive: true });
 fs.writeFileSync(__dirname + '/ejemplos/ejemplo.prn', bytes);
 console.log(`OK — ${r.ops.length} ops, alto ${r.height} dots. Generado ejemplos/ejemplo.prn`);

@@ -44,7 +44,23 @@ Para que los `.prn` se abran siempre con la app:
 
 **Nuevo** (Cmd/Ctrl+N) crea un ticket desde cero y abre el editor con una plantilla mínima (inicializar, tabla de caracteres, título, avance y corte). El texto de ejemplo queda seleccionado para que empieces a escribir; al guardarlo se pide el nombre del archivo.
 
-**Editar** (Cmd/Ctrl+E) abre el ticket como texto ESC/POS junto a la vista previa, que se actualiza mientras escribes. El ancho del editor se ajusta arrastrando su borde derecho (o con ← / → al tenerlo seleccionado; doble clic lo restablece), y nunca tapa el ticket: el visor conserva al menos el ancho del ticket al 100 %.
+**Editar** (Cmd/Ctrl+E) abre el editor junto a la vista previa, que se actualiza mientras editas. Tiene dos modos, y puedes cambiar entre ellos cuando quieras sin perder nada:
+
+### Modo Fácil (sin saber ESC/POS)
+
+El ticket aparece como una lista de bloques, en el orden en que se imprimen: **Texto**, **Producto y precio**, **Línea**, **Espacio**, **Código de barras**, **Código QR**, **Imagen**, **Corte** y **Cajón**.
+
+- Haz clic en un bloque para cambiarlo. Los textos se escriben directo en la tarjeta y se ven con su estilo (negrita, tamaño, alineación).
+- **Enter** crea el renglón siguiente; **Borrar** en un renglón vacío lo quita; **↑ / ↓** pasan de un bloque a otro.
+- Las flechas de cada tarjeta suben o bajan el bloque y la papelera lo quita (con **Deshacer**).
+- **Agregar al ticket** pone el bloque nuevo debajo del seleccionado.
+- Si una letra no existe en la tabla de caracteres de la impresora, se avisa en la tarjeta antes de imprimir.
+- Los ajustes técnicos (reiniciar, tabla de caracteres, interlineado…) están ocultos, pero se conservan. Se pueden ver con *Mostrar ajustes técnicos de la impresora*.
+- Abrir un ticket y guardarlo sin cambios produce los mismos bytes. Al editar un bloque solo se regenera ese bloque.
+
+### Modo ESC/POS
+
+El ticket como texto con los comandos a la vista. El ancho del editor se ajusta arrastrando su borde derecho (o con ← / → al tenerlo seleccionado; doble clic lo restablece), y nunca tapa el ticket: el visor conserva al menos el ancho del ticket al 100 %.
 
 ```text
 {ESC}@{ESC}a{1}{GS}!{17}MI TIENDA{GS}!{0}{LF}

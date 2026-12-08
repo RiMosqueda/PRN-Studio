@@ -31,6 +31,7 @@
       "renderer.js",
       "escpos.js",
       "tools.js",
+      "blocks.js",
       "build/icon.svg"
     ],
     "mac": {

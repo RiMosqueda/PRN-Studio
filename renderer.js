@@ -1,6 +1,6 @@
 /* global ESCPOS, JsBarcode, qrcode */
 const DEF = { width: 512, dpi: 180, margin: 28, codepage: 'cp437', fit: true, zoom: 1.5, font: '"Courier New", monospace',
-  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true, queue: true, editorW: 0, theme: 'system',
+  heavy: false, paper: '#fffdf6', ink: '#1b1b1b', cuts: true, ruler: false, vprinter: true, vport: 9100, vlan: false, panel: true, queue: true, editorW: 0, editMode: 'easy', showSetup: false, theme: 'system',
   prTarget: '', prHost: '', prPort: 9100 }; // pr*: última impresora usada al imprimir
 let cfg = { ...DEF, ...JSON.parse(localStorage.getItem('cfg') || '{}') };
 let cur = null; // { name, path, bytes, orig } del ticket en pantalla; orig = bytes sin editar
@@ -32,7 +32,7 @@ function syncForm() {
 function save() {
   localStorage.setItem('cfg', JSON.stringify(cfg));
   syncForm();
-  if (editing && srcCp !== cfg.codepage) { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(cur.bytes, srcCp); } // el texto depende de la tabla
+  if (editing && loadedFor !== cfg.codepage + '/' + cfg.width) loadMode(); // el texto y los bloques dependen de la tabla y del ancho
   render();
   printer();
 }
@@ -94,7 +94,7 @@ function show(name, bytes, path = null) {
   if (dirty() && !confirm('El ticket tiene cambios sin guardar. ¿Descartarlos?')) { markSelected(); return; }
   cur = { name, bytes, path, orig: bytes };
   $('png').disabled = $('editBtn').disabled = $('printBtn').disabled = false;
-  if (editing) { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(bytes, srcCp); editStatus(); }
+  if (editing) loadMode();
   render();
   markSelected();
 }
@@ -119,8 +119,14 @@ function newTicket() {
   if (cur === prev) return; // el usuario no quiso descartar los cambios del ticket abierto
   cur.isNew = true;
   setEditing(true);
-  const i = $('src').value.indexOf(PLACEHOLDER);
-  if (i >= 0) $('src').setSelectionRange(i, i + PLACEHOLDER.length); // escribir reemplaza el texto de ejemplo
+  // El texto de ejemplo queda seleccionado: escribir lo reemplaza.
+  if (cfg.editMode === 'pro') {
+    const i = $('src').value.indexOf(PLACEHOLDER);
+    if (i >= 0) $('src').setSelectionRange(i, i + PLACEHOLDER.length);
+  } else {
+    const k = model.findIndex((b) => b.runs?.[0]?.text === PLACEHOLDER);
+    if (k >= 0) { selIdx = k; markSel(); const inp = $('cards').children[k].querySelector('.run'); inp.focus(); inp.select(); }
+  }
 }
 for (const id of ['new', 'new2']) $(id).onclick = newTicket;
 $('input').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
@@ -314,11 +320,16 @@ api?.jobs.onChange(refreshJobs);
 let editing = false, srcCp = cfg.codepage, parseTimer, panelBeforeEdit = false;
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 function dirty() { return !!cur && cur.bytes !== cur.orig && !same(cur.bytes, cur.orig); }
-function toast(msg) {
+function toast(msg, action) { // action: [texto del botón, función], p. ej. Deshacer
   const t = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+  if (action) {
+    const b = Object.assign(document.createElement('button'), { className: 'toast__act', textContent: action[0] });
+    b.onclick = () => { t.remove(); action[1](); };
+    t.append(b);
+  }
   document.body.append(t);
-  setTimeout(() => t.remove(), 2400);
+  setTimeout(() => t.remove(), action ? 6000 : 2400);
 }
 
 function setEditing(on) {
@@ -331,7 +342,10 @@ function setEditing(on) {
   // Más espacio para editar: los ajustes se ocultan mientras tanto y vuelven al salir.
   if (on && cfg.panel) { panelBeforeEdit = true; cfg.panel = false; syncForm(); }
   if (!on && panelBeforeEdit) { panelBeforeEdit = false; cfg.panel = true; syncForm(); }
-  if (on) { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(cur.bytes, srcCp); editStatus(); $('src').focus(); $('src').setSelectionRange(0, 0); }
+  if (on) {
+    loadMode();
+    if (cfg.editMode === 'pro') { $('src').focus(); $('src').setSelectionRange(0, 0); }
+  }
   if (cur) render();
 }
 function editStatus(error) {
@@ -382,7 +396,6 @@ $('src').addEventListener('input', () => {
   }, 200);
 });
 
-// [nombre, texto antes, texto después]; con "después" envuelve la selección (o la palabra "texto").
 /* ---------- Herramientas del editor (los generadores viven en tools.js) ---------- */
 const ta = $('src');
 // Inserta en el cursor como si se tecleara: conserva Cmd/Ctrl+Z y actualiza la vista previa.
@@ -510,14 +523,11 @@ $('insertMenu').onclick = (e) => {
 };
 $('insertMenu').addEventListener('keydown', (e) => menuKeys(e, $('insertMenu')));
 
-function openTool(d) {
-  const form = $('toolForm'), box = $('toolFields'), last = lastVals[d.id] || {};
-  form.dataset.tool = d.id;
-  $('toolTitle').textContent = d.label;
-  $('toolErr').textContent = '';
-  box.replaceChildren(...d.fields().map((f) => {
+// Campos de formulario a partir de su definición; se usan en Insertar (ESC/POS) y en las tarjetas (Fácil).
+function fieldEls(fields, vals = {}) {
+  return fields.map((f) => {
     if (f.note) return Object.assign(document.createElement('p'), { className: 'toolform__note', textContent: f.note });
-    const val = last[f.k] ?? f.value;
+    const val = vals[f.k] ?? f.value;
     let input;
     if (f.options) {
       input = document.createElement('select');
@@ -536,7 +546,16 @@ function openTool(d) {
     label.className = f.type === 'check' ? 'row' : 'stack' + (f.half ? ' half' : '');
     label.append(Object.assign(document.createElement('span'), { textContent: f.label }), input);
     return label;
-  }));
+  });
+}
+const readFields = (box) => Object.fromEntries([...box.querySelectorAll('[name]')].map((el) =>
+  [el.name, el.type === 'checkbox' ? el.checked : el.type === 'file' ? el.files[0] : el.value]));
+function openTool(d) {
+  const form = $('toolForm'), box = $('toolFields');
+  form.dataset.tool = d.id;
+  $('toolTitle').textContent = d.label;
+  $('toolErr').textContent = '';
+  box.replaceChildren(...fieldEls(d.fields(), lastVals[d.id]));
   const top = fmtBar.offsetTop + fmtBar.offsetHeight + 6;
   form.style.top = top + 'px';
   form.hidden = false;
@@ -548,8 +567,7 @@ $('toolClose').onclick = () => closeTool();
 $('toolForm').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTool(); } });
 $('toolForm').onsubmit = async (e) => {
   e.preventDefault();
-  const form = $('toolForm'), d = TOOL[form.dataset.tool], v = {};
-  for (const el of form.querySelectorAll('[name]')) v[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'file' ? el.files[0] : el.value;
+  const form = $('toolForm'), d = TOOL[form.dataset.tool], v = readFields(form);
   try {
     const txt = await d.build(v);
     const { file, ...keep } = v; lastVals[d.id] = keep;
@@ -580,11 +598,369 @@ function menuKeys(e, menu) {
   if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
 }
 
+/* ---------- Modo Fácil: el ticket como bloques (blocks.js); sin comandos a la vista ---------- */
+let model = [], selIdx = -1, renderTimer, loadedFor = '';
+const ectx = () => ({ cp: cfg.codepage, width: cfg.width });
+const BLOCK_INFO = {
+  text: ['Texto', 'b-text'], cols: ['Producto y precio', 'b-cols'], sep: ['Línea separadora', 'b-sep'], feed: ['Espacio en blanco', 'b-feed'],
+  barcode: ['Código de barras', 'b-barcode'], qr: ['Código QR', 'b-qr'], image: ['Imagen', 'b-image'], cut: ['Corte de papel', 'b-cut'],
+  drawer: ['Abrir el cajón de dinero', 'b-drawer'], setup: ['Ajustes de la impresora', 'b-setup'],
+};
+const ADD = [['text', 'Texto', 'Un renglón de texto'], ['cols', 'Producto y precio', 'Nombre a la izquierda y precio a la derecha'],
+  ['sep', 'Línea', 'Línea separadora de lado a lado'], ['feed', 'Espacio', 'Renglones en blanco'], ['barcode', 'Código de barras', 'Código de barras'],
+  ['qr', 'Código QR', 'Enlace o texto en un código QR'], ['image', 'Imagen', 'Logotipo o foto'], ['cut', 'Corte', 'Corta el papel'],
+  ['drawer', 'Cajón', 'Abre el cajón de dinero']];
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((x) => x != null && x !== false)); return e; };
+const icon = (id, cls = '') => { const v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); v.setAttribute('class', cls); v.setAttribute('aria-hidden', 'true'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); v.append(u); return v; };
+function iconBtn(id, label, fn, disabled) {
+  const b = el('button', { type: 'button', className: 'icon-btn', title: label, disabled: !!disabled }, icon(id));
+  b.setAttribute('aria-label', label); b.onclick = fn;
+  return b;
+}
+
+$('modeEasy').onclick = () => setMode('easy');
+// Los ajustes técnicos (reiniciar, tabla de caracteres, interlineado…) se conservan aunque estén ocultos.
+const setupShown = () => { $('easy').dataset.setup = cfg.showSetup ? 'on' : 'off'; $('showSetup').checked = cfg.showSetup; };
+$('showSetup').onchange = (e) => { cfg.showSetup = e.target.checked; localStorage.setItem('cfg', JSON.stringify(cfg)); setupShown(); };
+setupShown();
+const visible = (i) => model[i] && (cfg.showSetup || model[i].type !== 'setup');
+// Índice del bloque visible más cercano en la dirección d (o -1).
+function nextVisible(i, d) { for (let j = i + d; j >= 0 && j < model.length; j += d) if (visible(j)) return j; return -1; }
+$('modePro').onclick = () => setMode('pro');
+function setMode(m) {
+  if (m === cfg.editMode) return;
+  if (cfg.editMode === 'pro' && $('srcStatus').dataset.state === 'err'
+    && !confirm('El texto ESC/POS tiene un error. Si cambias de modo se usará la última versión que funcionaba. ¿Continuar?')) return;
+  cfg.editMode = m; localStorage.setItem('cfg', JSON.stringify(cfg));
+  loadMode();
+}
+// Muestra el ticket actual en el modo elegido.
+function loadMode() {
+  const easy = cfg.editMode !== 'pro';
+  $('editor').dataset.mode = easy ? 'easy' : 'pro';
+  $('modeEasy').setAttribute('aria-selected', easy); $('modePro').setAttribute('aria-selected', !easy);
+  $('easy').hidden = !easy; $('pro').hidden = easy;
+  $('toolForm').hidden = true;
+  if (!cur) return;
+  loadedFor = cfg.codepage + '/' + cfg.width;
+  if (easy) { model = BLOCKS.parse(cur.bytes, ectx()); selIdx = -1; renderCards(); }
+  else { srcCp = cfg.codepage; $('src').value = ESCPOS.toText(cur.bytes, srcCp); }
+  editStatus();
+}
+// El modelo cambió: nuevos bytes, estado y vista previa.
+function commit() {
+  cur.bytes = BLOCKS.build(model, ectx());
+  editStatus();
+  clearTimeout(renderTimer); renderTimer = setTimeout(render, 60);
+}
+
+function renderCards() {
+  $('cards').replaceChildren(...model.map(cardEl));
+  markSel();
+}
+function replaceCard(i, focusSel) {
+  const old = $('cards').children[i], fresh = cardEl(model[i], i);
+  old.replaceWith(fresh); markSel();
+  if (focusSel) fresh.querySelector(focusSel)?.focus();
+}
+function markSel() { [...$('cards').children].forEach((li, i) => li.classList.toggle('is-sel', i === selIdx)); }
+$('cards').addEventListener('focusin', (e) => {
+  const li = e.target.closest('.card');
+  if (li && selIdx !== +li.dataset.i) { selIdx = +li.dataset.i; markSel(); }
+});
+const cardErr = (i, msg) => { const p = $('cards').children[i]?.querySelector('.card__err'); if (p) p.textContent = msg || ''; };
+
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+function summary(b) {
+  const p = b.params || {};
+  switch (b.type) {
+    case 'barcode': return `${p.type || 'Otro tipo'} · ${p.data ?? ''}`;
+    case 'qr': return p.data || '';
+    case 'image': return b.raw.length ? '' : 'Elige una imagen';
+    case 'feed': return plural(b.n, 'renglón', 'renglones');
+    case 'cut': return b.partial ? 'Parcial' : 'Completo';
+    case 'setup': return describe(b.raw);
+    default: return '';
+  }
+}
+// Nombres sencillos para los comandos de preparación.
+const DESC = { '1b40': 'Reiniciar', '1b74': 'Tabla de caracteres', '1b32': 'Interlineado normal', '1b33': 'Interlineado', '1b52': 'Idioma',
+  '1b20': 'Espacio entre letras', '1c2e': 'Sin kanji', '1c26': 'Kanji', '1d4c': 'Margen izquierdo', '1d57': 'Ancho de impresión',
+  '1b61': 'Alineación', '1b45': 'Negrita', '1b21': 'Estilo', '1d21': 'Tamaño', '1b4d': 'Fuente', '1b2d': 'Subrayado', '1d42': 'Invertido',
+  '1d68': 'Alto de código', '1d77': 'Grosor de código', '1d48': 'Número del código', '1b7b': 'Al revés', '1b56': 'Girado', '1b3d': 'Activar impresora',
+  '1d2a': 'Guardar imagen', '1028': 'Imagen guardada' };
+function describe(raw) {
+  const out = [];
+  for (let i = 0; i < raw.length;) {
+    const c = raw[i];
+    if (c === 0x1b || c === 0x1d || c === 0x1c || c === 0x10) {
+      const key = c.toString(16) + (raw[i + 1] ?? 0).toString(16).padStart(2, '0');
+      const name = DESC[key] || 'Comando especial';
+      if (!out.includes(name)) out.push(name);
+      i = ESCPOS.cmdEnd(raw, i);
+    } else i++;
+  }
+  return out.join(' · ') || 'Sin efecto visible';
+}
+
+function cardEl(b, i) {
+  const [title, ic] = BLOCK_INFO[b.type] || ['Comando', 'b-setup'];
+  const li = el('li', { className: `card card--${b.type}`, tabIndex: -1 });
+  li.dataset.i = i;
+  li.append(el('div', { className: 'card__head' }, icon(ic, 'card__icon'), el('span', { className: 'card__title', textContent: title }),
+    el('span', { className: 'card__sum', textContent: summary(b) }),
+    el('span', { className: 'card__tools' },
+      iconBtn('i-up', 'Subir este bloque', () => move(i, -1), nextVisible(i, -1) < 0),
+      iconBtn('i-chev', 'Bajar este bloque', () => move(i, 1), nextVisible(i, 1) < 0),
+      iconBtn('i-trash', 'Quitar este bloque', () => remove(i)))));
+  const body = cardBody(b, i);
+  if (body) li.append(body);
+  li.append(el('p', { className: 'card__err', role: 'alert' }));
+  return li;
+}
+
+// Prueba que el texto existe en la tabla de caracteres; devuelve el mensaje de error o ''.
+function badChar(text, cp) {
+  for (const ch of new Set(text)) {
+    try { ESCPOS.toBytes(TOOLS.esc(ch).replace(/\t/g, '{HT}'), cp); }
+    catch { return `La impresora no tiene «${ch}» en la tabla de caracteres ${ESCPOS.CODEPAGES[cp] || cp}. Cámbiala en Ajustes → Caracteres o usa otra letra.`; }
+  }
+  return '';
+}
+function runStyle(input, st) {
+  const scale = Math.min(3, Math.max(st.w, st.h)) * (st.font ? 0.82 : 1);
+  input.style.fontSize = 13 * scale + 'px';
+  input.style.fontWeight = st.bold ? '700' : '';
+  input.style.textDecoration = st.under ? 'underline' : '';
+  input.style.textAlign = ['left', 'center', 'right'][st.align] || 'left';
+  input.classList.toggle('inv', !!st.inv);
+}
+function textInput(b, i, value, st, onText, label) {
+  const inp = el('input', { className: 'run', value, spellcheck: false });
+  inp.setAttribute('aria-label', label);
+  runStyle(inp, st);
+  if (b.locked) { inp.readOnly = true; return inp; }
+  inp.addEventListener('input', () => {
+    const err = badChar(inp.value, st.cp ?? cfg.codepage);
+    cardErr(i, err);
+    if (err) return;
+    onText(inp.value); BLOCKS.touch(b); commit();
+  });
+  inp.addEventListener('keydown', (e) => textKeys(e, b, i, inp));
+  return inp;
+}
+// Teclado en los textos: Enter crea el renglón siguiente, Borrar en un renglón vacío lo quita, ↑/↓ cambian de bloque.
+function textKeys(e, b, i, inp) {
+  if (e.isComposing) return;
+  if (e.key === 'Enter' && b.type === 'text') {
+    e.preventDefault();
+    const st = { ...b.runs.at(-1).st, cp: null };
+    let rest = '';
+    if (b.runs.length === 1 && inp.selectionStart < inp.value.length) { // partir el renglón en el cursor
+      rest = inp.value.slice(inp.selectionEnd); b.runs[0].text = inp.value.slice(0, inp.selectionStart); BLOCKS.touch(b);
+    }
+    insertBlock2(i + 1, BLOCKS.make('text', { text: rest, st }), (card) => { const r = card.querySelector('.run'); r.focus(); r.setSelectionRange(0, 0); });
+  } else if (e.key === 'Backspace' && b.type === 'text' && b.runs.every((r) => !r.text) && model.length > 1) {
+    e.preventDefault();
+    model.splice(i, 1); selIdx = Math.max(0, i - 1); commit(); renderCards();
+    const prev = $('cards').children[selIdx]?.querySelector('.run:last-of-type, input, select');
+    prev?.focus(); if (prev?.setSelectionRange && prev.type === 'text') prev.setSelectionRange(prev.value.length, prev.value.length);
+  } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
+    const j = nextVisible(i, e.key === 'ArrowUp' ? -1 : 1), next = $('cards').children[j];
+    if (!next) return;
+    e.preventDefault();
+    (next.querySelector('input:not([type=file]), select') || next).focus();
+  }
+}
+
+// Barra de estilo de un bloque de texto: se aplica a todo el renglón.
+const SIZES = [['1,1', 'Normal'], ['1,2', 'Doble alto'], ['2,1', 'Doble ancho'], ['2,2', 'Doble (2×)'], ['3,3', 'Triple (3×)'], ['4,4', 'Cuádruple (4×)']];
+function cardFmt(b, i, withAlign) {
+  const st = b.runs[0].st, all = (p) => b.runs.every((r) => r.st[p]);
+  const set = (props) => { for (const r of b.runs) Object.assign(r.st, props); BLOCKS.touch(b); commit(); replaceCard(i, '.run'); };
+  const tog = (p, label, glyph) => {
+    const btn = el('button', { type: 'button', className: 'icon-btn glyph', title: label }, glyph);
+    btn.setAttribute('aria-label', label); btn.setAttribute('aria-pressed', !!all(p));
+    btn.onclick = () => set({ [p]: all(p) ? 0 : 1 });
+    return btn;
+  };
+  const bar = el('div', { className: 'cardfmt only-sel', role: 'toolbar' });
+  bar.setAttribute('aria-label', 'Estilo del renglón');
+  if (withAlign) {
+    [['Alinear a la izquierda', 'i-al0'], ['Centrar', 'i-al1'], ['Alinear a la derecha', 'i-al2']].forEach(([label, id], n) => {
+      const btn = iconBtn(id, label, () => set({ align: n }));
+      btn.setAttribute('aria-pressed', st.align === n);
+      bar.append(btn);
+    });
+    bar.append(el('span', { className: 'sep' }));
+  }
+  bar.append(tog('bold', 'Negrita', el('b', { textContent: 'B' })), tog('under', 'Subrayado', el('u', { textContent: 'U' })),
+    tog('inv', 'Invertido (blanco sobre negro)', el('span', { className: 'inv', textContent: 'A' })),
+    tog('font', 'Letra pequeña (fuente B)', el('small', { textContent: 'Aa' })), el('span', { className: 'sep' }));
+  const size = el('select', { className: 'field field--sm', title: 'Tamaño de la letra' });
+  size.setAttribute('aria-label', 'Tamaño de la letra');
+  SIZES.forEach(([v, t]) => size.add(new Option(t, v)));
+  size.value = `${st.w},${st.h}`;
+  if (!size.value) size.add(new Option(`${st.w}× ancho, ${st.h}× alto`, `${st.w},${st.h}`, true, true));
+  size.onchange = () => { const [w, h] = size.value.split(',').map(Number); set({ w, h }); };
+  bar.append(size);
+  return bar;
+}
+
+function cardBody(b, i) {
+  const p = b.params || {};
+  const note = (t) => el('p', { className: 'card__note', textContent: t });
+  if (b.type === 'text') {
+    const runs = el('div', { className: 'runs' + (b.runs.length > 1 ? ' runs--multi' : '') });
+    runs.style.justifyContent = ['flex-start', 'center', 'flex-end'][b.runs[0]?.st.align] || 'flex-start';
+    b.runs.forEach((r, k) => runs.append(textInput(b, i, r.text, r.st, (v) => { r.text = v; }, b.runs.length > 1 ? `Texto, parte ${k + 1}` : 'Texto del renglón')));
+    if (!b.runs.length) runs.append(textInput(b, i, '', { ...BLOCKS.reset(null) }, (v) => { b.runs.push({ text: v, st: { ...BLOCKS.reset(null) } }); }, 'Texto del renglón'));
+    return el('div', { className: 'card__body' }, runs, b.locked
+      ? note('Este renglón usa comandos especiales. Puedes cambiarlo en el modo ESC/POS.')
+      : b.runs.length ? cardFmt(b, i, true) : null);
+  }
+  if (b.type === 'sep') {
+    const sel = el('select', { className: 'field' });
+    sel.setAttribute('aria-label', 'Trazo de la línea');
+    [['-', '- - - - guiones'], ['=', '= = = = doble'], ['*', '* * * * asteriscos'], ['.', '. . . . puntos'], ['_', '_____ continua'], ['~', '~ ~ ~ ~ ondas']].forEach(([v, t]) => sel.add(new Option(t, v)));
+    sel.value = p.ch;
+    sel.onchange = () => { p.ch = sel.value; BLOCKS.touch(b); commit(); };
+    return el('div', { className: 'card__body' }, sel, cardFmt(b, i, false));
+  }
+  if (b.type === 'cols') {
+    const st = b.runs[0].st;
+    const left = textInput(b, i, p.left, { ...st, align: 0, w: 1, h: 1 }, (v) => { p.left = v; }, 'Texto de la izquierda');
+    const right = textInput(b, i, p.right, { ...st, align: 2, w: 1, h: 1 }, (v) => { p.right = v; }, 'Texto de la derecha (precio)');
+    const fill = el('select', { className: 'field field--sm' });
+    fill.setAttribute('aria-label', 'Relleno entre los dos textos');
+    fill.add(new Option('Con puntos', '.')); fill.add(new Option('Con espacios', ' '));
+    fill.value = p.fill;
+    fill.onchange = () => { p.fill = fill.value; BLOCKS.touch(b); commit(); };
+    const bar = cardFmt(b, i, false); bar.append(el('span', { className: 'sep' }), fill);
+    return el('div', { className: 'card__body' }, el('div', { className: 'card__pair' }, left, right), bar);
+  }
+  if (b.type === 'feed' || b.type === 'cut') {
+    const box = el('div', { className: 'card__body only-sel' });
+    const input = b.type === 'feed'
+      ? el('input', { className: 'field', type: 'number', min: 1, max: 255, value: b.n })
+      : el('select', { className: 'field' });
+    if (b.type === 'cut') { input.add(new Option('Corte parcial (deja una tira)', '1')); input.add(new Option('Corte completo', '0')); input.value = b.partial ? '1' : '0'; }
+    input.setAttribute('aria-label', b.type === 'feed' ? 'Renglones en blanco' : 'Tipo de corte');
+    input.addEventListener(b.type === 'feed' ? 'input' : 'change', () => {
+      b.params = b.type === 'feed' ? { n: input.value } : { partial: input.value === '1' };
+      try { BLOCKS.regen(b, cfg.codepage); cardErr(i); commit(); $('cards').children[i].querySelector('.card__sum').textContent = summary(b); }
+      catch (err) { cardErr(i, err.message); }
+    });
+    box.append(el('label', { className: 'stack' }, el('span', { textContent: b.type === 'feed' ? 'Renglones en blanco' : 'Tipo de corte' }), input));
+    if (b.type === 'cut') box.append(note('La mayoría de las impresoras necesita unos renglones en blanco antes del corte para que no se corte el texto.'));
+    return box;
+  }
+  if (b.type === 'barcode' || b.type === 'qr' || b.type === 'image') {
+    const box = el('div', { className: 'card__body' });
+    if (b.type === 'image' && b.raw.length) box.append(thumb(b));
+    if (b.locked) { box.append(note('Este código usa un formato especial. Puedes cambiarlo en el modo ESC/POS.')); return box; }
+    const vals = b.type === 'image' ? { width: p.width, mode: p.mode, centered: p.centered ?? true } : p;
+    const form = el('div', { className: 'toolform__fields only-sel' }, ...fieldEls(TOOL[b.type].fields(), vals));
+    if (b.type === 'image' && !b.file) form.prepend(el('p', { className: 'toolform__note', textContent: b.raw.length ? 'Para cambiar el tamaño o la conversión, vuelve a elegir la imagen.' : 'Elige la imagen que quieres imprimir.' }));
+    let t;
+    const apply = async () => {
+      const v = readFields(form);
+      try {
+        if (b.type === 'image') {
+          if (v.file) b.file = v.file;
+          if (!b.file) throw new Error('Elige una imagen.');
+          b.params = { ...v, file: undefined, text: await imageTool({ ...v, file: b.file }) };
+        } else b.params = v;
+        BLOCKS.regen(b, cfg.codepage);
+        cardErr(i); commit();
+        if (b.type === 'image') { replaceCard(i); return; }
+        $('cards').children[i].querySelector('.card__sum').textContent = summary(b);
+      } catch (err) { cardErr(i, err.message); }
+    };
+    form.addEventListener('input', () => { clearTimeout(t); t = setTimeout(apply, 250); });
+    form.addEventListener('change', (e) => { if (e.target.type !== 'text' && e.target.type !== 'number') { clearTimeout(t); apply(); } });
+    box.append(form);
+    return box;
+  }
+  if (b.type === 'drawer') return el('div', { className: 'card__body only-sel' }, note('Manda la señal para abrir el cajón de dinero conectado a la impresora.'));
+  if (b.type === 'setup') return el('div', { className: 'card__body only-sel' }, note('Los prepara tu sistema antes de imprimir. Normalmente no hace falta cambiarlos; para verlos en detalle usa el modo ESC/POS.'));
+  return null;
+}
+// Miniatura de una imagen con los colores del ticket.
+function thumb(b) {
+  const r = ESCPOS.layout(b.raw, { ...cfg, codepage: cfg.codepage }, libs), bm = r.ops.filter((o) => o.type === 'bmp');
+  // Recortada a la imagen: sin el papel en blanco de los lados.
+  const x0 = Math.min(...bm.map((o) => o.x)), x1 = Math.max(...bm.map((o) => o.x + o.w));
+  const y0 = Math.min(...bm.map((o) => o.y)), y1 = Math.max(...bm.map((o) => o.y + o.h));
+  const c = el('canvas', { className: 'thumb', width: Math.max(1, x1 - x0 + 16), height: Math.max(1, y1 - y0 + 16) });
+  c.setAttribute('aria-label', 'Vista de la imagen'); c.setAttribute('role', 'img');
+  const x = c.getContext('2d'), rgb = cfg.ink.match(/\w\w/g).map((h) => parseInt(h, 16));
+  x.fillStyle = cfg.paper; x.fillRect(0, 0, c.width, c.height);
+  for (const o of bm) {
+    const img = new ImageData(o.w, o.h);
+    o.data.forEach((v, k) => v && img.data.set([...rgb, 255], k * 4));
+    const off = new OffscreenCanvas(o.w, o.h); off.getContext('2d').putImageData(img, 0, 0);
+    x.drawImage(off, o.x - x0 + 8, o.y - y0 + 8);
+  }
+  return c;
+}
+
+// Mueve el bloque junto con los ajustes ocultos que lo preparan (los que tiene justo antes):
+// intercambia ese grupo con el del bloque visible vecino, así bajar y volver a subir deja el ticket igual.
+function move(i, d) {
+  const j = nextVisible(i, d);
+  if (j < 0) return;
+  const group = (v) => { let a = v; while (a > 0 && !visible(a - 1)) a--; return [a, v + 1]; };
+  const [a, b] = d < 0 ? [group(j), group(i)] : [group(i), group(j)]; // a queda arriba de b
+  const g1 = model.slice(a[0], a[1]), g2 = model.slice(b[0], b[1]);
+  model.splice(a[0], b[1] - a[0], ...g2, ...g1);
+  const target = d < 0 ? a[0] + g2.length - 1 : a[0] + g2.length + g1.length - 1;
+  selIdx = target; commit(); renderCards();
+  $('cards').children[target].querySelector(`.card__tools .icon-btn:nth-child(${d < 0 ? 1 : 2})`)?.focus();
+}
+function remove(i) {
+  const [b] = model.splice(i, 1);
+  selIdx = Math.min(i, model.length - 1); commit(); renderCards();
+  const [title] = BLOCK_INFO[b.type] || ['Bloque'];
+  toast(`Quitaste: ${title}`, ['Deshacer', () => { model.splice(i, 0, b); selIdx = i; commit(); renderCards(); }]);
+}
+function insertBlock2(at, b, then) {
+  model.splice(at, 0, b); selIdx = at; commit(); renderCards();
+  const card = $('cards').children[at];
+  card.scrollIntoView({ block: 'nearest' });
+  then?.(card);
+}
+// Paleta: agrega debajo del bloque seleccionado; si no hay, antes del avance y corte del final.
+$('adder').append(...ADD.map(([type, label, hint]) => {
+  const b = el('button', { type: 'button', title: hint }, icon(BLOCK_INFO[type][1]), el('span', { textContent: label }));
+  b.onclick = () => addBlock(type);
+  return b;
+}));
+function addBlock(type) {
+  let at = selIdx >= 0 ? selIdx + 1 : model.length;
+  if (selIdx < 0) while (at > 0 && ['feed', 'cut', 'drawer', 'setup'].includes(model[at - 1].type)) at--;
+  const cp = cfg.codepage;
+  const make = {
+    text: () => BLOCKS.make('text', { text: '' }), cols: () => BLOCKS.make('cols', { left: 'Producto', right: '$0.00', fill: '.' }),
+    sep: () => BLOCKS.make('sep', { ch: '-' }), feed: () => BLOCKS.make('feed', { n: 2 }, cp),
+    barcode: () => BLOCKS.make('barcode', { type: 'CODE128', data: '12345678', height: 80, width: 2, hri: 'below', centered: true }, cp),
+    qr: () => BLOCKS.make('qr', { data: 'https://ejemplo.mx', size: 6, level: 'M', centered: true }, cp),
+    image: () => BLOCKS.make('image', { width: Math.min(cfg.width, 384), mode: 'thr', centered: true }, cp),
+    cut: () => BLOCKS.make('cut', { partial: true }, cp), drawer: () => BLOCKS.make('drawer', {}, cp),
+  }[type]();
+  insertBlock2(at, make, (card) => {
+    const first = card.querySelector('.run, input:not([type=file]):not([type=checkbox]), select');
+    if (type === 'image') card.querySelector('input[type=file]')?.click();
+    else if (first) { first.focus(); first.select?.(); }
+    else card.focus();
+  });
+}
+
 // Copiar como…: para pegar el ticket en tu propio código
 const hx = (v) => v.toString(16).padStart(2, '0');
 const rows = (arr, per) => Array.from({ length: Math.ceil(arr.length / per) }, (_, k) => arr.slice(k * per, k * per + per));
 const FORMATS = {
-  text: ['Texto ESC/POS', () => (editing ? $('src').value : ESCPOS.toText(cur.bytes, cfg.codepage))],
+  text: ['Texto ESC/POS', () => (editing && cfg.editMode === 'pro' ? $('src').value : ESCPOS.toText(cur.bytes, cfg.codepage))],
   hex: ['hexadecimal', (b) => rows([...b].map((v) => hx(v).toUpperCase()), 16).map((l) => l.join(' ')).join('\n')],
   cs: ['C#', (b) => `byte[] ticket = {\n${rows([...b].map((v) => '0x' + hx(v).toUpperCase()), 16).map((l) => '    ' + l.join(', ')).join(',\n')}\n};`],
   js: ['JavaScript', (b) => `const ticket = new Uint8Array([\n${rows([...b].map((v) => '0x' + hx(v)), 16).map((l) => '  ' + l.join(', ')).join(',\n')}\n]);`],
@@ -631,8 +1007,7 @@ $('saveBtn').onclick = saveAs;
 $('revertBtn').onclick = () => {
   if (!dirty() || !confirm('¿Descartar los cambios y volver al ticket original?')) return;
   cur.bytes = cur.orig;
-  $('src').value = ESCPOS.toText(cur.bytes, srcCp);
-  editStatus(); render();
+  loadMode(); render();
 };
 
 /* ---------- Imprimir en una impresora real (RAW) ---------- */

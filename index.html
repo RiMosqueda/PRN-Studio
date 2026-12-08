@@ -29,6 +29,17 @@
   <symbol id="i-al1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
   <symbol id="i-al2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 14 5-5 5 5"/></symbol>
+  <symbol id="b-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M12 6v13M9 19h6"/></symbol>
+  <symbol id="b-cols" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h6M16 12h5M11 12h.01M13.5 12h.01"/></symbol>
+  <symbol id="b-sep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h3M9 12h3M15 12h3M21 12h0"/></symbol>
+  <symbol id="b-feed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M8 15l4 4 4-4M5 4h14"/></symbol>
+  <symbol id="b-barcode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path stroke-width="1.6" d="M4 5v14M10 5v14M16 5v14M20 5v14"/><path stroke-width="3" d="M7 5v14M13 5v14"/></symbol>
+  <symbol id="b-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h.01M18 14h2"/></symbol>
+  <symbol id="b-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 5 5 3-3 5 5"/><circle cx="16" cy="9" r="1.3"/></symbol>
+  <symbol id="b-cut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8.2 8.4 20 17M8.2 15.6 20 7"/></symbol>
+  <symbol id="b-drawer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="12" rx="1.5"/><path d="M3 11h18M10 15h4"/></symbol>
+  <symbol id="b-setup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></symbol>
 </svg>
 
@@ -77,12 +88,12 @@
       <button class="btn btn--primary" id="printGo"><svg><use href="#i-print"/></svg>Imprimir</button>
     </div>
     <div class="work" id="work">
-    <section class="editor" id="editor" aria-label="Editor ESC/POS" hidden>
+    <section class="editor" id="editor" aria-label="Editor del ticket" data-mode="easy" hidden>
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Ancho del editor" tabindex="0" title="Arrastra para cambiar el ancho · doble clic para restablecer"></div>
       <div class="editor__bar">
-        <div class="menu">
-          <button class="tool" id="insertBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="insertMenu"><svg><use href="#i-plus"/></svg>Insertar<svg class="chev"><use href="#i-chev"/></svg></button>
-          <div class="menu__list" id="insertMenu" role="menu" hidden></div>
+        <div class="seg" role="tablist" aria-label="Forma de editar">
+          <button role="tab" id="modeEasy" aria-selected="true" title="Bloques con campos sencillos, sin comandos">Fácil</button>
+          <button role="tab" id="modePro" aria-selected="false" title="Texto con comandos ESC/POS">ESC/POS</button>
         </div>
         <div class="menu">
           <button class="tool" id="copyBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="copyMenu"><svg><use href="#i-copy"/></svg>Copiar<svg class="chev"><use href="#i-chev"/></svg></button>
@@ -98,7 +109,13 @@
         <button class="icon-btn" id="saveBtn" aria-label="Guardar como… (Cmd/Ctrl+S)" title="Guardar como… (Cmd/Ctrl+S)"><svg><use href="#i-save"/></svg></button>
         <button class="icon-btn" id="revertBtn" aria-label="Descartar los cambios" title="Descartar los cambios"><svg><use href="#i-undo"/></svg></button>
       </div>
+      <div class="pro" id="pro" hidden>
       <div class="editor__fmt" id="fmtBar" role="toolbar" aria-label="Formato del texto">
+        <div class="menu">
+          <button class="tool" id="insertBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="insertMenu"><svg><use href="#i-plus"/></svg>Insertar<svg class="chev"><use href="#i-chev"/></svg></button>
+          <div class="menu__list" id="insertMenu" role="menu" hidden></div>
+        </div>
+        <span class="sep" aria-hidden="true"></span>
         <button class="icon-btn" data-align="0" aria-label="Alinear la línea a la izquierda" title="Alinear a la izquierda"><svg><use href="#i-al0"/></svg></button>
         <button class="icon-btn" data-align="1" aria-label="Centrar la línea" title="Centrar"><svg><use href="#i-al1"/></svg></button>
         <button class="icon-btn" data-align="2" aria-label="Alinear la línea a la derecha" title="Alinear a la derecha"><svg><use href="#i-al2"/></svg></button>
@@ -124,6 +141,18 @@
         <button class="btn btn--primary" type="submit"><svg><use href="#i-plus"/></svg>Insertar en el ticket</button>
       </form>
       <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Contenido del ticket en texto ESC/POS"></textarea>
+      </div>
+      <div class="easy" id="easy">
+        <div class="easy__intro">
+          <p>El ticket se imprime de arriba hacia abajo, un bloque tras otro. Haz clic en un bloque para cambiarlo. Lo que agregues aparece debajo del bloque seleccionado.</p>
+          <label class="row"><span>Mostrar ajustes técnicos de la impresora</span><input type="checkbox" class="switch" id="showSetup"></label>
+        </div>
+        <ol class="cards" id="cards" aria-label="Bloques del ticket"></ol>
+        <section class="adder" aria-labelledby="adderTitle">
+          <h3 id="adderTitle">Agregar al ticket</h3>
+          <div class="adder__grid" id="adder"></div>
+        </section>
+      </div>
       <p class="editor__status" id="srcStatus" role="status"></p>
       <p class="editor__help">Enter = salto en el papel ({LF}) · Mayús+Enter solo ordena el texto · comandos entre llaves: {ESC} {GS} · bytes: {27} o {x1B} · “{” se escribe “{{”</p>
     </section>
@@ -216,6 +245,7 @@
 <script src="node_modules/qrcode-generator/dist/qrcode.js"></script>
 <script src="escpos.js"></script>
 <script src="tools.js"></script>
+<script src="blocks.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>
