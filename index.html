@@ -33,6 +33,7 @@
   <div class="brand"><img src="build/icon.svg" alt="">Visor PRN</div>
   <button class="chip" id="chip" data-state="off" hidden>Impresora virtual</button>
   <button class="btn btn--secondary" id="png" disabled><svg><use href="#i-export"/></svg>Exportar PNG</button>
+  <button class="btn btn--secondary" id="new" title="Ticket nuevo (Cmd/Ctrl+N)"><svg><use href="#i-plus"/></svg>Nuevo</button>
   <button class="btn btn--primary" id="open"><svg><use href="#i-open"/></svg>Abrir archivo</button>
   <button class="icon-btn" id="panelBtn" aria-pressed="true" aria-label="Mostrar ajustes"><svg><use href="#i-sliders"/></svg></button>
   <input type="file" id="input" accept=".prn,.bin,.txt,*/*" hidden>
@@ -99,7 +100,10 @@
           <img src="build/icon.svg" alt="">
           <h2>Tus tickets, sin gastar papel</h2>
           <p>Arrastra un archivo .prn aquí, ábrelo con doble clic o imprime en la impresora virtual y aparecerá al instante.</p>
-          <button class="btn btn--secondary" id="open2"><svg><use href="#i-open"/></svg>Elegir un .prn</button>
+          <div class="empty__actions">
+            <button class="btn btn--secondary" id="open2"><svg><use href="#i-open"/></svg>Elegir un .prn</button>
+            <button class="btn btn--secondary" id="new2"><svg><use href="#i-plus"/></svg>Crear desde cero</button>
+          </div>
         </div>
       </div>
     </div>

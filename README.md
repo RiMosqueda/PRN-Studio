@@ -42,6 +42,8 @@ Para que los `.prn` se abran siempre con la app:
 
 ## Editar un ticket
 
+**Nuevo** (Cmd/Ctrl+N) crea un ticket desde cero y abre el editor con una plantilla mínima (inicializar, tabla de caracteres, título, avance y corte). El texto de ejemplo queda seleccionado para que empieces a escribir; al guardarlo se pide el nombre del archivo.
+
 **Editar** (Cmd/Ctrl+E) abre el ticket como texto ESC/POS junto a la vista previa, que se actualiza mientras escribes. El ancho del editor se ajusta arrastrando su borde derecho (o con ← / → al tenerlo seleccionado; doble clic lo restablece), y nunca tapa el ticket: el visor conserva al menos el ancho del ticket al 100 %.
 
 ```text

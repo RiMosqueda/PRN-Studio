@@ -108,6 +108,21 @@ function closeDoc() {
 }
 async function loadFile(file) { show(file.name, new Uint8Array(await file.arrayBuffer())); }
 for (const id of ['open', 'open2']) $(id).onclick = () => $('input').click();
+
+/* ---------- Ticket nuevo: plantilla mínima en la tabla de caracteres elegida ---------- */
+const CP_N = { cp437: 0, cp850: 2, cp858: 19, cp1252: 16 }; // valor de ESC t para cada tabla
+const PLACEHOLDER = 'Escribe aquí tu ticket';
+function newTicket() {
+  const tpl = `{ESC}@{ESC}t{${CP_N[cfg.codepage] ?? 0}}{ESC}a{1}{ESC}E{1}MI TICKET{ESC}E{0}{LF}\n{ESC}a{0}${PLACEHOLDER}{LF}\n{ESC}d{3}\n{GS}V{66}{0}`;
+  const prev = cur;
+  show('ticket-nuevo.prn', ESCPOS.toBytes(tpl, cfg.codepage));
+  if (cur === prev) return; // el usuario no quiso descartar los cambios del ticket abierto
+  cur.isNew = true;
+  setEditing(true);
+  const i = $('src').value.indexOf(PLACEHOLDER);
+  if (i >= 0) $('src').setSelectionRange(i, i + PLACEHOLDER.length); // escribir reemplaza el texto de ejemplo
+}
+for (const id of ['new', 'new2']) $(id).onclick = newTicket;
 $('input').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
 document.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drag'); });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) stage.classList.remove('drag'); });
@@ -429,7 +444,7 @@ $('copyMenu').addEventListener('keydown', (e) => {
 
 async function saveAs() {
   if (!cur) return;
-  const name = cur.name.replace(/(-editado)?\.[^.]*$/, '') + '-editado.prn';
+  const name = cur.isNew ? cur.name : cur.name.replace(/(-editado)?\.[^.]*$/, '') + '-editado.prn';
   if (!api) { // navegador: descarga
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([cur.bytes])), download: name });
     a.click();
@@ -440,6 +455,7 @@ async function saveAs() {
   cur.orig = cur.bytes;
   cur.name = p.split(/[\\/]/).pop();
   cur.path = p;
+  cur.isNew = false;
   editStatus(); render(); refreshJobs();
   toast(`Guardado: ${cur.name}`);
 }
@@ -490,6 +506,7 @@ document.addEventListener('keydown', (e) => {
   if (!(e.metaKey || e.ctrlKey)) return;
   const k = e.key.toLowerCase();
   if (k === 'b') { e.preventDefault(); return $('queueBtn').click(); }
+  if (k === 'n') { e.preventDefault(); return newTicket(); }
   if (!cur) return;
   if (k === 'e') { e.preventDefault(); setEditing(!editing); }
   else if (k === 'p' && api) { e.preventDefault(); openPrint(); }

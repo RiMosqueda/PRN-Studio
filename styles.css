@@ -135,6 +135,7 @@ body[data-panel="off"] .settings, body[data-queue="off"] .queue { visibility: hi
 .empty img { width: 72px; height: 72px; margin-bottom: 16px; }
 .empty h2 { font: 400 24px/1.2 var(--font-display); letter-spacing: -.02em; margin-bottom: 8px; }
 .empty p { color: var(--muted); margin-bottom: 20px; font-size: 15px; }
+.empty__actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
 /* Herramientas del visor */
 .viewer { position: relative; }
