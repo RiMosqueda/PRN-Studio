@@ -1,6 +1,6 @@
 {
   "name": "prn-viewer",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Visor y editor de tickets PRN (ESC/POS) para Bixolon SRP-350plusIII",
   "main": "main.js",
   "scripts": {

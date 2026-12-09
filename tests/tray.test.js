@@ -10,16 +10,22 @@ const source = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 
 // Ejecutar el proceso principal real con dobles de Electron, sin abrir ventanas,
 // escuchar puertos ni modificar los ajustes o tickets del usuario.
-async function launch({ platform = 'win32', saved, login = false, writeError = false } = {}) {
+async function launch({ platform = 'win32', saved, login = false, writeError = false, loginSettings = { openAtLogin: false } } = {}) {
   const app = new EventEmitter();
   const paths = Object.fromEntries(['appData', 'documents', 'home'].map((key) => [key, path.join(root, 'test-data', key)]));
   app.getPath = (key) => paths[key];
   app.setPath = (key, value) => { paths[key] = value; };
   app.requestSingleInstanceLock = () => true;
-  app.whenReady = () => Promise.resolve();
+  let startup;
+  app.whenReady = () => ({ then: (onReady) => (startup = Promise.resolve().then(onReady)) });
   app.isReady = () => true;
   app.focus = () => {};
   const windows = [], trays = [], files = new Map(), writes = [];
+  const loginWrites = [], commands = [], watcher = new EventEmitter();
+  let applicationMenu;
+  let currentLogin = { ...loginSettings };
+  app.getLoginItemSettings = () => currentLogin;
+  app.setLoginItemSettings = (settings) => { loginWrites.push(settings); currentLogin = { ...currentLogin, ...settings }; };
   let quitCalls = 0;
   app.quit = () => {
     if (quitCalls++) return;
@@ -38,6 +44,7 @@ async function launch({ platform = 'win32', saved, login = false, writeError = f
       this.webContents = new EventEmitter();
       this.messages = [];
       this.webContents.send = (...message) => this.messages.push(message);
+      this.webContents.getPrintersAsync = async () => [{ name: 'Bixolon' }];
       windows.push(this);
     }
     loadFile() { this.webContents.emit('did-finish-load'); }
@@ -75,7 +82,14 @@ async function launch({ platform = 'win32', saved, login = false, writeError = f
     app, BrowserWindow, Tray, ipcMain,
     dialog: { showErrorBox: (...args) => assert.fail(args.join(': ')) },
     shell: {}, nativeTheme: {},
-    Menu: { buildFromTemplate: (items) => items },
+    Menu: {
+      buildFromTemplate: (items) => items.map((item) => ({
+        ...item,
+        ...(item.role === 'quit' ? { click: () => app.quit() } : {}),
+        ...(item.submenu ? { submenu: electron.Menu.buildFromTemplate(item.submenu) } : {}),
+      })),
+      setApplicationMenu: (menu) => { applicationMenu = menu; },
+    },
     nativeImage: { createFromPath: (value) => { iconPath = value; return image; } },
   };
   const settingsPath = path.join(paths.appData, 'Visor PRN', 'window-settings.json');
@@ -90,7 +104,14 @@ async function launch({ platform = 'win32', saved, login = false, writeError = f
       files.set(file, data); writes.push(file);
     },
     mkdirSync: () => {},
-    watch: () => {},
+    watch: () => watcher,
+    rmSync: (file) => files.delete(file),
+  };
+  const childProcess = {
+    execFile: (cmd, args, opts, done) => {
+      commands.push({ cmd, args, opts, data: files.get(opts.env?.VISOR_PRN_FILE) });
+      done(null, '', '');
+    },
   };
   const network = {
     createServer: (onConnection) => {
@@ -102,13 +123,13 @@ async function launch({ platform = 'win32', saved, login = false, writeError = f
     },
   };
   vm.runInNewContext(source, {
-    require: (name) => ({ electron, fs: filesystem, net: network }[name] || require(name)),
+    require: (name) => ({ electron, fs: filesystem, net: network, child_process: childProcess }[name] || require(name)),
     __dirname: root, Buffer, setTimeout, clearTimeout,
     process: { platform, argv: ['electron', root, ...(login ? ['--oculta'] : [])], exit: () => assert.fail('Instancia duplicada') },
   }, { filename: 'main.js' });
-  await Promise.resolve();
+  await startup;
   return {
-    app, windows, trays, files, writes, settingsPath,
+    app, windows, trays, files, writes, settingsPath, applicationMenu, loginWrites, commands, watcher,
     setting: (...args) => handlers.get('minimize-to-tray')(null, ...args),
     invoke: (channel, ...args) => handlers.get(channel)(null, ...args),
     get printer() { return printer; },
@@ -161,6 +182,75 @@ test('app.quit también cierra la ventana con la opción activada', async () => 
   ctx.app.quit();
   assert.equal(ctx.windows[0].closed, true);
   assert.equal(ctx.trays[0].destroyed, true);
+});
+
+test('Windows: Archivo → Salir y Ctrl+Q cierran por completo desde la bandeja', async () => {
+  const ctx = await launch(), win = ctx.windows[0];
+  assert.equal(ctx.applicationMenu[0].label, 'Archivo');
+  const exit = ctx.applicationMenu[0].submenu.find((item) => item.role === 'quit');
+  assert.equal(exit.label, 'Salir');
+  assert.equal(exit.accelerator, 'Ctrl+Q');
+  assert.equal(ctx.applicationMenu[1].label, 'Ver');
+  win.close();
+  exit.click();
+  assert.equal(win.closed, true);
+  assert.equal(ctx.trays[0].destroyed, true);
+});
+
+test('cerrar sesión o apagar Windows no queda bloqueado por la bandeja', async () => {
+  const ctx = await launch(), win = ctx.windows[0];
+  let prevented = false;
+  win.emit('query-session-end', { preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
+  win.minimize();
+  assert.equal(win.visible, true, 'durante el apagado no vuelve a ocultarse');
+  assert.equal(win.close(), false, 'permite cerrar sin volver a la bandeja');
+  assert.equal(win.closed, true);
+  assert.equal(ctx.trays[0].destroyed, true);
+});
+
+test('Windows repara el inicio automático del ejecutable anterior sin cambiar la preferencia de bandeja', async () => {
+  const ctx = await launch({
+    saved: '{"minimizeToTray":false}',
+    loginSettings: { openAtLogin: false, launchItems: [{ args: ['--oculta'] }] },
+  });
+  assert.equal(ctx.loginWrites.length, 1);
+  assert.equal(ctx.loginWrites[0].openAtLogin, true);
+  assert.deepEqual(Array.from(ctx.loginWrites[0].args), ['--oculta']);
+  assert.equal(ctx.setting(), false);
+  assert.equal(ctx.trays.length, 0);
+  assert.equal(await ctx.invoke('login'), true);
+});
+
+test('no activa el inicio automático si no estaba configurado ni vuelve a registrar uno válido', async () => {
+  for (const loginSettings of [
+    { openAtLogin: false },
+    { openAtLogin: false, launchItems: [{ args: ['--otra-opcion'] }] },
+    { openAtLogin: true, launchItems: [{ args: ['--oculta'] }] },
+  ]) {
+    const ctx = await launch({ loginSettings });
+    assert.equal(ctx.loginWrites.length, 0);
+  }
+});
+
+test('un error del monitor de tickets no termina la aplicación', async () => {
+  const ctx = await launch();
+  assert.doesNotThrow(() => ctx.watcher.emit('error', new Error('Carpeta eliminada')));
+  assert.equal(ctx.windows[0].closed, false);
+  assert.equal(ctx.quitCalls, 0);
+});
+
+test('Windows envía RAW por PowerShell en formato texto y limpia el archivo temporal', async () => {
+  const ctx = await launch();
+  assert.equal(await ctx.invoke('print-raw', { printer: 'Bixolon', data: [27, 64, 10] }), 'Enviado a Bixolon');
+  const command = ctx.commands[0];
+  assert.equal(command.cmd, 'powershell.exe');
+  const output = command.args.indexOf('-OutputFormat');
+  assert.ok(output >= 0);
+  assert.equal(command.args[output + 1], 'Text');
+  assert.equal(command.opts.env.VISOR_PRN_PRINTER, 'Bixolon');
+  assert.deepEqual(command.data, Buffer.from([27, 64, 10]));
+  assert.equal(ctx.files.has(command.opts.env.VISOR_PRN_FILE), false);
 });
 
 test('desactivar recupera la ventana oculta, elimina el icono y persiste entre sesiones', async () => {
@@ -233,7 +323,7 @@ test('otra instancia restaura la ventana incluso al abrir un PRN', async () => {
 
 test('la impresora virtual sigue recibiendo tickets con la ventana en la bandeja', async () => {
   const ctx = await launch(), win = ctx.windows[0];
-  await ctx.invoke('printer', { port: 9100, lan: false });
+  assert.equal(await ctx.invoke('printer', { port: 9100, lan: false }), 'Activa en el puerto 9100 (solo este equipo)');
   win.close();
   assert.equal(ctx.printer.listening, true);
   const socket = new EventEmitter();
@@ -254,6 +344,8 @@ test('macOS y Linux mantienen el comportamiento nativo y no crean bandeja', asyn
     assert.equal(ctx.setting(true), null);
     assert.equal(ctx.trays.length, 0);
     assert.equal(ctx.writes.length, 0);
+    assert.equal(ctx.applicationMenu, undefined);
+    assert.equal(ctx.loginWrites.length, 0);
     assert.equal(ctx.windows[0].close(), false);
     assert.equal(ctx.quitCalls > 0, platform !== 'darwin');
   }

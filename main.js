@@ -98,6 +98,7 @@ function createWindow(minimized) {
   // Se conserva la ventana y la impresora virtual mientras la app está en la bandeja.
   win.on('minimize', () => { if (tray && !quitting) win.hide(); });
   win.on('close', (e) => { if (tray && !quitting) { e.preventDefault(); win.hide(); } });
+  win.on('query-session-end', () => { quitting = true; }); // si no, la ventana impediría apagar o cerrar sesión en Windows
   win.on('closed', () => { win = null; ready = false; });
   if (minimized && !tray) win.minimize();
   win.loadFile('index.html');
@@ -164,7 +165,7 @@ function startPrinter(opts) {
       sock.on('error', () => {});
     });
     s.on('error', (e) => resolve(e.code === 'EADDRINUSE' ? `Error: el puerto ${port} ya lo usa otra app` : `Error: ${e.message}`));
-    s.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => { server = s; resolve(`Activa en el puerto ${port}${lan ? ' (red local)' : ' (solo esta Mac)'}`); });
+    s.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => { server = s; resolve(`Activa en el puerto ${port}${lan ? ' (red local)' : ' (solo este equipo)'}`); });
   }));
 }
 
@@ -254,7 +255,7 @@ ipcMain.handle('print-raw', async (_, { printer, host, port, data }) => {
   fs.writeFileSync(file, bytes);
   try {
     if (process.platform === 'win32') {
-      await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WIN_RAW, 'utf16le').toString('base64')],
+      await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand', Buffer.from(WIN_RAW, 'utf16le').toString('base64')],
         { env: { ...process.env, VISOR_PRN_PRINTER: printer, VISOR_PRN_FILE: file } });
       return `Enviado a ${printer}`;
     }
@@ -279,12 +280,23 @@ function watchJobs() {
   fs.watch(jobsDir, () => {
     clearTimeout(watchTimer);
     watchTimer = setTimeout(() => win && ready && win.webContents.send('jobs:changed'), 200);
-  });
+  }).on('error', () => {}); // Windows avisa con error si se borra la carpeta; sin esto la app se cerraría
 }
 
 // macOS: doble clic / "Abrir con" en Finder; puede llegar antes de que la app esté lista.
 app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); });
-app.whenReady().then(() => { loadWindowSettings(); updateTray(); watchJobs(); createWindow(atLogin); });
+app.whenReady().then(() => {
+  if (process.platform === 'win32') {
+    // Salida explícita, disponible también cuando cerrar solo oculta la ventana en la bandeja.
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Archivo', submenu: [{ role: 'quit', label: 'Salir', accelerator: 'Ctrl+Q' }] },
+      { label: 'Ver', submenu: [{ role: 'toggleDevTools', label: 'Herramientas de desarrollo' }] }]));
+    // Al pasar de "Visor PRN.exe" a "PRN Studio.exe" el inicio automático apunta al ejecutable viejo: se vuelve a registrar.
+    const s = app.getLoginItemSettings(LOGIN);
+    if (!s.openAtLogin && s.launchItems?.some((i) => i.args?.includes('--oculta'))) setLogin(true);
+  }
+  loadWindowSettings(); updateTray();
+  watchJobs(); createWindow(atLogin);
+});
 app.on('activate', showWindow);
 // En macOS la app sigue viva sin ventanas para seguir recibiendo trabajos; se cierra con Cmd+Q.
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
