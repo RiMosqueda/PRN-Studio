@@ -4,9 +4,14 @@
   "description": "Visor y editor de tickets PRN (ESC/POS) para Bixolon SRP-350plusIII",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "node scripts/start.js",
     "test": "node test.js",
-    "dist": "electron-builder --mac --win --x64 && node -e \"const fs=require('fs');fs.mkdirSync('instaladores',{recursive:true});for(const f of fs.readdirSync('dist'))if(/\\\\.(dmg|exe)$/.test(f))fs.copyFileSync('dist/'+f,'instaladores/'+f)\""
+    "dist": "node scripts/dist.js",
+    "dist:win": "node scripts/dist.js win",
+    "dist:mac": "node scripts/dist.js mac"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   },
   "dependencies": {
     "@fontsource-variable/funnel-display": "^5.3.1",

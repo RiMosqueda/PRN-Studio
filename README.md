@@ -15,7 +15,7 @@ Visor de tickets **ESC/POS** (`.prn`) e **impresora virtual** para macOS y Windo
 
 ## Instalación
 
-Los instaladores se generan con `npm run dist` en la carpeta `instaladores/` (ver [Desarrollo](#desarrollo)). Pesan más de 100 MB, así que
+El instalador del sistema actual se genera con `npm run dist` en la carpeta `instaladores/` (ver [Desarrollo](#desarrollo)). Pesan más de 100 MB, así que
 no se guardan en el repositorio; publícalos en [Releases](../../releases).
 
 | Sistema | Archivo |
@@ -169,18 +169,27 @@ Se guardan automáticamente:
 
 ## Desarrollo
 
-Requiere Node.js 18 o superior.
+Requiere Node.js **22.12.0 o superior** (requisito de Electron 45) y npm. Cada equipo debe instalar sus propias dependencias: no copies `node_modules/` entre Windows y macOS.
 
 ```bash
-npm install
+npm ci                          # instala las versiones fijadas en package-lock.json
 npm start                       # abre la app
 npm start -- ruta/ticket.prn    # abre la app con un ticket
 npm test                        # autoprueba del intérprete; genera ejemplos/ejemplo.prn
-npm run dist                    # genera instaladores/ con el .dmg (macOS Intel) y el .exe (Windows x64)
+npm run dist                    # genera el instalador del sistema actual (x64)
+npm run dist:win                # en Windows: instaladores/PRN-Studio-<versión>-Windows-Setup.exe
+npm run dist:mac                # en macOS: instaladores/PRN-Studio-<versión>-macOS-Intel.dmg
 ```
 
-El instalador de Windows se puede generar desde una Mac (no hace falta Wine).
-Para Apple Silicon, cambia `--x64` por `--arm64` (o `--universal` solo para macOS) en el script `dist` de `package.json`.
+En **PowerShell**, si la política de ejecución bloquea `npm.ps1`, usa `npm.cmd ci`, `npm.cmd start`, `npm.cmd test` y `npm.cmd run dist`. No hace falta cambiar la política del sistema.
+
+`npm start` elimina `ELECTRON_RUN_AS_NODE` solo del entorno del proceso de la app, para que también funcione desde terminales que heredan esa variable. En la primera ejecución Electron puede descargar su binario; el primer build también descarga las herramientas de empaquetado. Se necesita conexión a Internet.
+
+Los scripts generan cada instalador en su sistema de destino: **Windows x64 en Windows** y **macOS Intel en macOS**, ambos con arquitectura `x64` explícita. Así se evita que Windows intente generar un DMG o depender de herramientas de otro sistema. Consulta las [limitaciones de builds entre plataformas de electron-builder](https://www.electron.build/v26/docs/features/multi-platform-build/). Para Apple Silicon haría falta añadir un destino `arm64` y un nombre de artefacto distinto; `dist:mac` conserva el destino Intel del proyecto original.
+
+Los archivos intermedios quedan en `dist/`; únicamente los instaladores producidos en esa ejecución se copian a `instaladores/`. Los comandos no publican releases. La configuración actual genera instaladores sin firma.
+
+La app usa JavaScript para su lógica e impresión RAW mediante PowerShell en Windows y `lp` en macOS; no requiere instalar Python ni Visual Studio Build Tools para las dependencias actuales. Si se agregan módulos nativos, habrá que revisar la compilación para cada sistema y arquitectura.
 
 | Archivo | Qué hace |
 |---|---|
