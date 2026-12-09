@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, Tray, Menu, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
@@ -12,11 +12,62 @@ if (!app.requestSingleInstanceLock()) process.exit(0);
 
 const findPrn = (argv) => argv.slice(1).find((a) => /\.prn$/i.test(a)); // `npm start -- archivo.prn` / doble clic en Windows
 let win = null, ready = false, server = null, quitting = false;
+let tray = null, minimizeToTray = true;
+const windowSettings = path.join(app.getPath('userData'), 'window-settings.json');
 let pending = findPrn(process.argv);
 const jobsDir = path.join(app.getPath('documents'), 'Tickets PRN');
 const LOGIN = { args: ['--oculta'] }; // los args identifican el elemento de inicio en Windows
 const atLogin = process.argv.includes('--oculta');
 const agent = path.join(app.getPath('home'), 'Library/LaunchAgents/local.prnviewer.plist');
+
+function showWindow() {
+  if (!win) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function updateTray() {
+  if (process.platform !== 'win32') return;
+  if (!minimizeToTray) {
+    // No dejar una ventana oculta sin un icono desde el que recuperarla.
+    if (win && !win.isVisible()) showWindow();
+    if (tray) tray.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip('PRN Studio');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Abrir PRN Studio', click: showWindow },
+    { type: 'separator' },
+    { label: 'Cerrar por completo', click: () => app.quit() },
+  ]));
+  tray.on('click', showWindow);
+  tray.on('double-click', showWindow);
+}
+
+function loadWindowSettings() {
+  if (process.platform !== 'win32') return;
+  try {
+    const saved = JSON.parse(fs.readFileSync(windowSettings, 'utf8'));
+    if (typeof saved?.minimizeToTray === 'boolean') minimizeToTray = saved.minimizeToTray;
+  } catch { /* Primera ejecución o archivo dañado: usar el valor predeterminado. */ }
+}
+
+ipcMain.handle('minimize-to-tray', (_, on) => {
+  if (process.platform !== 'win32') return null;
+  if (on !== undefined) {
+    if (typeof on !== 'boolean') throw new Error('La opción de bandeja debe ser booleana');
+    fs.mkdirSync(path.dirname(windowSettings), { recursive: true });
+    fs.writeFileSync(windowSettings, JSON.stringify({ minimizeToTray: on }));
+    minimizeToTray = on;
+    updateTray();
+  }
+  return minimizeToTray;
+});
 
 function setLogin(on) {
   if (process.platform !== 'darwin') {
@@ -42,21 +93,22 @@ function setLogin(on) {
 
 function createWindow(minimized) {
   ready = false;
-  win = new BrowserWindow({ backgroundColor: nativeTheme.shouldUseDarkColors ? '#161616' : '#ffffff', width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'PRN Studio', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
-  if (minimized) win.minimize();
+  win = new BrowserWindow({ show: !(minimized && tray), backgroundColor: nativeTheme.shouldUseDarkColors ? '#161616' : '#ffffff', width: 1320, height: 880, minWidth: 980, minHeight: 600, title: 'PRN Studio', webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   win.webContents.on('did-finish-load', () => { ready = true; if (pending) openFile(pending); });
-  // Windows no tiene Dock: cerrar minimiza para que la impresora virtual siga activa. Se sale con Archivo → Salir.
-  win.on('close', (e) => { if (process.platform === 'win32' && !quitting) { e.preventDefault(); win.minimize(); } });
+  // Se conserva la ventana y la impresora virtual mientras la app está en la bandeja.
+  win.on('minimize', () => { if (tray && !quitting) win.hide(); });
+  win.on('close', (e) => { if (tray && !quitting) { e.preventDefault(); win.hide(); } });
   win.on('closed', () => { win = null; ready = false; });
+  if (minimized && !tray) win.minimize();
   win.loadFile('index.html');
 }
 
 app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => { if (tray) tray.destroy(); tray = null; });
 app.on('second-instance', (_, argv) => {
   const f = findPrn(argv);
   if (f) return openFile(f);
-  if (!win) return createWindow();
-  win.restore(); win.show(); win.focus();
+  showWindow();
 });
 
 function openFile(p) {
@@ -65,6 +117,7 @@ function openFile(p) {
   if (!win) return createWindow();
   if (!ready) return;
   pending = null;
+  showWindow();
   try {
     win.webContents.send('open-file', { name: path.basename(p), path: p, data: fs.readFileSync(p) });
   } catch (e) {
@@ -231,7 +284,7 @@ function watchJobs() {
 
 // macOS: doble clic / "Abrir con" en Finder; puede llegar antes de que la app esté lista.
 app.on('open-file', (e, p) => { e.preventDefault(); openFile(p); });
-app.whenReady().then(() => { watchJobs(); createWindow(atLogin); });
-app.on('activate', () => { if (!win) createWindow(); });
+app.whenReady().then(() => { loadWindowSettings(); updateTray(); watchJobs(); createWindow(atLogin); });
+app.on('activate', showWindow);
 // En macOS la app sigue viva sin ventanas para seguir recibiendo trabajos; se cierra con Cmd+Q.
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

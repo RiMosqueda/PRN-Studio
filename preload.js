@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('prn', {
   onOpen: (cb) => ipcRenderer.on('open-file', (_, f) => cb(f)),
   setPrinter: (opts) => ipcRenderer.invoke('printer', opts),
   login: (on) => ipcRenderer.invoke('login', on),
+  minimizeToTray: (on) => ipcRenderer.invoke('minimize-to-tray', on),
   openJobs: () => ipcRenderer.invoke('open-jobs'),
   setTheme: (t) => ipcRenderer.send('theme', t),
   printers: () => ipcRenderer.invoke('printers'),

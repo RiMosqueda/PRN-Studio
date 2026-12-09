@@ -110,7 +110,9 @@ Viene activada en el puerto **9100**. La configuración está en el panel izquie
 
 La app sigue recibiendo tickets aunque cierres la ventana:
 - **macOS:** cuando llega un ticket, la ventana se vuelve a abrir. Para detenerla del todo usa **Cmd+Q**.
-- **Windows:** al cerrar, la ventana se minimiza. Para salir usa **File → Exit**.
+- **Windows:** por defecto, cerrar o minimizar oculta la ventana en la **bandeja del sistema** y la impresora sigue activa. Haz clic en el icono para reabrirla; con clic derecho → **Cerrar por completo** se cierra la aplicación.
+
+En **Ajustes → Impresora virtual**, la opción **Minimizar a la bandeja al cerrar o minimizar** permite activar o desactivar este comportamiento en Windows y se conserva entre sesiones. Al desactivarla, minimizar deja la app en la barra de tareas y cerrar termina la aplicación.
 
 **Iniciar con el sistema** (en la misma sección) abre la app minimizada al iniciar sesión, para que la impresora esté siempre lista:
 - **macOS:** usa un LaunchAgent (`~/Library/LaunchAgents/local.prnviewer.plist`). Si mueves la app de carpeta, desactiva y vuelve a activar la opción.
@@ -175,7 +177,7 @@ Requiere Node.js **22.12.0 o superior** (requisito de Electron 45) y npm. Cada e
 npm ci                          # instala las versiones fijadas en package-lock.json
 npm start                       # abre la app
 npm start -- ruta/ticket.prn    # abre la app con un ticket
-npm test                        # autoprueba del intérprete; genera ejemplos/ejemplo.prn
+npm test                        # intérprete y comportamiento de bandeja; genera ejemplos/ejemplo.prn
 npm run dist                    # genera el instalador del sistema actual (x64)
 npm run dist:win                # en Windows: instaladores/PRN-Studio-<versión>-Windows-Setup.exe
 npm run dist:mac                # en macOS: instaladores/PRN-Studio-<versión>-macOS-Intel.dmg
@@ -199,4 +201,5 @@ La app usa JavaScript para su lógica e impresión RAW mediante PowerShell en Wi
 | `main.js` | Ventana de Electron, apertura de archivos, impresora virtual (servidor TCP), cola, impresión RAW y guardar |
 | `preload.js` | Puente seguro entre la ventana y el proceso principal |
 | `test.js` | Autoprueba y generador del ticket de ejemplo |
+| `tests/tray.test.js` | Pruebas de la bandeja, persistencia y ciclo de vida de la ventana con Electron simulado |
 | `build/icon.svg` / `icon.png` | Icono de la app (fuente SVG y PNG de 1024 px que usa electron-builder para macOS y Windows) |

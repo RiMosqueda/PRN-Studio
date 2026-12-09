@@ -87,6 +87,20 @@ if (api) {
   // El inicio con el sistema lo guarda el sistema operativo, no localStorage.
   api.login().then((on) => { $('login').checked = on; });
   $('login').onchange = async (e) => { e.target.checked = await api.login(e.target.checked).catch(() => !e.target.checked); };
+  // Se guarda en el proceso principal para aplicarla antes de crear la ventana.
+  api.minimizeToTray().then((on) => {
+    if (on === null) return; // Opción exclusiva de Windows.
+    $('trayOption').hidden = false;
+    $('minimizeToTray').checked = on;
+    $('minimizeToTray').disabled = false;
+  });
+  $('minimizeToTray').onchange = async (e) => {
+    const input = e.target, on = input.checked;
+    input.disabled = true;
+    try { input.checked = await api.minimizeToTray(on); }
+    catch { input.checked = !on; alert('No se pudo guardar la opción de minimizar a la bandeja.'); }
+    finally { input.disabled = false; }
+  };
 }
 
 /* ---------- Abrir archivos ---------- */
