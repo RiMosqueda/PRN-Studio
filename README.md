@@ -103,14 +103,19 @@ Herramientas de la barra del editor:
 
 Elige una impresora térmica compatible con ESC/POS. Una impresora normal imprimiría los comandos como texto o basura.
 
+En Windows la impresora debe usar un driver clásico, como el de Bixolon o *Generic / Text Only*. Las impresoras con drivers modernos
+(v4, como *Microsoft Print to PDF*) no aceptan datos RAW y la app mostrará el error. Algunos antivirus bloquean el PowerShell que usa
+la app para imprimir; si **Imprimir** falla en una impresora instalada, prueba con **Impresora de red** (IP y puerto) si la impresora
+está conectada por red.
+
 ## Impresora virtual
 
 Viene activada en el puerto **9100**. La configuración está en el panel izquierdo, en **Impresora virtual**. Los tickets recibidos se guardan en
-`~/Documents/Tickets PRN/` (botón **Abrir carpeta de tickets**).
+`~/Documents/Tickets PRN/` (en Windows, `Documentos\Tickets PRN`) (botón **Abrir carpeta de tickets**).
 
 La app sigue recibiendo tickets aunque cierres la ventana:
 - **macOS:** cuando llega un ticket, la ventana se vuelve a abrir. Para detenerla del todo usa **Cmd+Q**.
-- **Windows:** al cerrar, la ventana se minimiza. Para salir usa **File → Exit**.
+- **Windows:** al cerrar, la ventana se minimiza. Para salir usa **Archivo → Salir** (Ctrl+Q).
 
 **Iniciar con el sistema** (en la misma sección) abre la app minimizada al iniciar sesión, para que la impresora esté siempre lista:
 - **macOS:** usa un LaunchAgent (`~/Library/LaunchAgents/local.prnviewer.plist`). Si mueves la app de carpeta, desactiva y vuelve a activar la opción.
@@ -135,12 +140,40 @@ de Bixolon para macOS):
    - Usar: el driver **Bixolon SRP-350plusIII**
 3. Imprime en "PRN Studio" y el ticket aparecerá en la app.
 
-### Imprimir desde un PC con Windows u otro equipo de la red
+### Imprimir desde el mismo PC con Windows
 
-1. En la app, activa **Aceptar desde otros equipos de la red**. Si macOS lo pregunta, permite las conexiones entrantes en el firewall.
-2. Busca la IP de la Mac en **Ajustes del Sistema → Red**.
-3. En Windows, ve a **Impresoras → Agregar impresora → Puerto TCP/IP estándar**. Escribe la IP de la Mac y el puerto `9100` (protocolo RAW), y elige el
-   driver Bixolon SRP-350plusIII.
+**Apps que envían ESC/POS directamente a una impresora de red** (sistemas POS, tu propio código): configura como impresora la IP
+`127.0.0.1` y el puerto `9100`. No hace falta nada más.
+
+**Imprimir cualquier documento a través del driver de Bixolon** (Word, PDF, el navegador…):
+
+1. Instala el driver de Windows de la **Bixolon SRP-350plusIII** desde la web de Bixolon. No hace falta tener la impresora conectada.
+2. Abre **Configuración → Bluetooth y dispositivos → Impresoras y escáneres → Agregar dispositivo**. Espera unos segundos y elige
+   **Agregar manualmente** (o *La impresora que deseo no está en la lista*).
+3. Elige **Agregar una impresora por medio de una dirección TCP/IP o un nombre de host** y completa:
+   - Tipo de dispositivo: **Dispositivo TCP/IP**
+   - Nombre de host o dirección IP: `127.0.0.1`
+   - Desmarca **Consultar la impresora y seleccionar automáticamente el controlador que se debe usar**
+4. Si aparece *Se requiere información adicional acerca del puerto*, deja **Generic Network Card** y continúa.
+5. En el controlador elige **BIXOLON → SRP-350plusIII** (si no aparece, **Usar disco…** y busca la carpeta del driver).
+   Nómbrala `PRN Studio` y no la compartas.
+6. Ajusta la impresora para que no se quede "sin conexión" ni parta los tickets. En **Impresoras y escáneres → PRN Studio →
+   Propiedades de impresora**:
+   - **Puertos → Configurar puerto:** protocolo **Raw**, número de puerto `9100` y **desmarca Estado SNMP habilitado**.
+   - **Puertos:** desmarca **Habilitar compatibilidad bidireccional**.
+   - **Opciones avanzadas:** marca **Iniciar la impresión cuando la última página haya sido puesta en la cola**. Así el ticket
+     llega de una vez: si Windows hace una pausa de más de 2 s a mitad de un ticket, la app lo recibiría como dos.
+7. Con PRN Studio abierta, pulsa **Imprimir página de prueba**: el ticket aparece en la app.
+
+> No elijas la impresora "PRN Studio" en el botón **Imprimir** de la app: el ticket volvería a la propia app como uno nuevo.
+
+### Imprimir desde otro equipo de la red
+
+
+1. En la app, activa **Aceptar desde otros equipos de la red**. Permite las conexiones entrantes cuando el firewall lo pregunte (en
+   Windows, marca **Redes privadas**; si cerraste el aviso, permítelo en **Firewall de Windows Defender → Permitir una aplicación**).
+2. Busca la IP del equipo que tiene la app: en macOS, **Ajustes del Sistema → Red**; en Windows, **Configuración → Red e Internet → Propiedades**.
+3. En el equipo que imprime (Windows), sigue los pasos de la sección anterior, pero escribe esa IP en vez de `127.0.0.1`.
 
 > Si otra app ya usa el puerto 9100, el estado mostrará el error. Cierra esa app o cambia el puerto.
 
